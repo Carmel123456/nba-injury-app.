@@ -1013,8 +1013,30 @@ function video54(v, parent={}) {
  const media=[source.HD?.href,source.mezzanine?.href,source.href,source.hd?.href,source.sd?.href].find(u=>{try{const x=new URL(u);return x.protocol==='https:'&&/(^|\.)(espn\.com|espncdn\.com|espn\.net|akamaized\.net|akamaihd\.net)$/.test(x.hostname)&&/\.mp4$/i.test(x.pathname);}catch{return false;}})||null;
  return {id,title:v.headline||v.title||parent.headline||'',published:v.published||parent.published||'',image:v.thumbnail||parent.images?.[0]?.url||null,media,embed:'https://www.espn.com/core/video/iframe?id='+id};
 }
-app.get('/api/arena/highlights',async(req,res)=>{try{
- const d=await centerFetch('news52:espn',arenaBase+'news?limit=30',120000);
- const map=new Map();for(const x of d.articles||[]){for(const v of [...(Array.isArray(x.video)?x.video:x.video?[x.video]:[]),...(Array.isArray(x.videos)?x.videos:[]),...(/^https:\/\/(?:www\.)?espn\.com\/video\/clip\//i.test(x.links?.web?.href||'')?[x]:[])]){const n=video54(v,x);if(n&&(!map.has(n.id)||n.media))map.set(n.id,n);}}
- res.json({videos:[...map.values()],source:'ESPN'});
-}catch(e){console.error('Highlights54:',e.message);res.status(503).json({error:'Highlights unavailable'});}});
+/* 5.5 official YouTube uploads, shared cache; no search calls */
+let yt55Cache=null, yt55Task=null, yt55Attempt=0;
+const yt55Titles=new Map();
+async function yt55(path,params){
+ const key=process.env.YOUTUBE_API_KEY;if(!key)throw Error('YouTube key missing');
+ return json52('https://www.googleapis.com/youtube/v3/'+path+'?'+new URLSearchParams({...params,key}));
+}
+async function refreshYT55(){
+ if(yt55Task)return yt55Task;
+ if(Date.now()-yt55Attempt<300000)return yt55Cache;
+ yt55Attempt=Date.now();
+ yt55Task=(async()=>{
+ const list=await yt55('playlistItems',{part:'contentDetails',playlistId:'UUWJ2lWNubArHWmf3FIHbfcQ',maxResults:'50'});
+ const ids=(list.items||[]).map(x=>x.contentDetails?.videoId).filter(x=>/^[\w-]{11}$/.test(x||''));
+ if(!ids.length)throw Error('No uploads');
+ const data=await yt55('videos',{part:'snippet,status,contentDetails',id:ids.join(',')});
+ const rows=(data.items||[]).filter(v=>{const r=v.contentDetails?.regionRestriction||{};return v.status?.embeddable===true&&v.status?.privacyStatus==='public'&&v.snippet?.liveBroadcastContent==='none'&&(!r.allowed||r.allowed.includes('IL'))&&!r.blocked?.includes('IL')&&v.contentDetails?.contentRating?.ytRating!=='ytAgeRestricted'&&/highlight|full game|top \d+|best plays|recap/i.test(v.snippet?.title||'');}).map(v=>({id:v.id,title:v.snippet.title,source:'NBA / YouTube',provider:'youtube',published:v.snippet.publishedAt,image:v.snippet.thumbnails?.high?.url||v.snippet.thumbnails?.medium?.url,duration:v.contentDetails.duration,titleHe:yt55Titles.get(v.id)||null}));
+ if(!rows.length)throw Error('No eligible videos');
+ yt55Cache={videos:rows,source:'NBA / YouTube'};
+ // Translate only a few new titles per cycle, using existing persistent cache.
+ for(const v of rows.filter(v=>!v.titleHe).slice(0,5)){try{const t=await translateHebrew(v.title);if(t&&/[א-ת]/.test(t)){v.titleHe=t;yt55Titles.set(v.id,t);}}catch{}}
+ return yt55Cache;
+ })();try{return await yt55Task;}finally{yt55Task=null;}
+}
+setTimeout(()=>refreshYT55().catch(e=>console.error('YouTube55:',e.message)),3000);
+setInterval(()=>refreshYT55().catch(e=>console.error('YouTube55:',e.message)),300000);
+app.get('/api/arena/highlights',async(req,res)=>{try{if(!yt55Cache)await refreshYT55();if(!yt55Cache)return res.status(503).json({error:'Highlights unavailable'});res.json(yt55Cache);}catch(e){console.error('YouTube55:',e.message);if(yt55Cache)return res.json(yt55Cache);res.status(503).json({error:'Highlights unavailable'});}});
