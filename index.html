@@ -265,7 +265,7 @@ body{font-family:Heebo,Arial,sans-serif;font-size:18px;line-height:1.65} h1{font
         var d = i.details || {};
         var status = i.status || (i.type && i.type.description) || '';
         out.push({
-          id: String(a.id || i.id || a.displayName || Math.random()),
+        id: String(a.id || (a.links || []).find(l => /\/id\/\d+/.test(l.href || ''))?.href.match(/\/id\/(\d+)/)?.[1] || i.id || a.displayName),
           team: t.displayName || '',
           name: a.displayName || a.fullName || '—',
           pos: (a.position && a.position.abbreviation) || '',
