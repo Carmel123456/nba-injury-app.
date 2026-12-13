@@ -129,7 +129,7 @@ body{font-size:17px}.wrap{max-width:1440px;padding:30px 32px 100px;margin:auto}h
 
 
 body{font-family:Heebo,Arial,sans-serif;font-size:18px;line-height:1.65} h1{font-size:32px}.nav button{font-size:18px;font-weight:600}.team h2{font-size:24px;align-items:center}.team h2 .en{font-size:16px}.team-title{display:flex;align-items:center;gap:12px}.team-logo{width:48px;height:48px;object-fit:contain}.team ul{grid-template-columns:repeat(auto-fit,minmax(min(100%,365px),1fr));align-items:stretch}.row{display:flex;flex-direction:column;gap:14px;border-inline-start:5px solid var(--c);padding:20px;min-width:0}.row .mark{display:none}.player-head{display:flex;align-items:center;gap:12px}.portrait{width:78px;height:78px;object-fit:contain;background:var(--bg);border-radius:12px;flex-shrink:0}.player-info{flex:1;min-width:0}.nm{font-size:22px;line-height:1.25;display:block;overflow-wrap:anywhere}.pos{font-size:15px;margin:0}.st{text-align:start}.st strong{font-size:18px}.injury-detail{font-size:17px;color:var(--ink)}.return-box{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 16px}.return-box small{display:block;font-size:16px;color:var(--muted)}.return-box b{display:block;font-size:23px;color:var(--ink)}.player-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0!important}.stat-cell{background:var(--bg);border-radius:10px;padding:8px;text-align:center}.stat-cell b{display:block;font:700 20px Inter,Arial,sans-serif}.stat-cell span{font-size:14px;color:var(--muted)}.cm{font-size:16px;color:var(--ink);line-height:1.65;overflow:visible;margin:0}.medical-title{font-size:16px;font-weight:700}.fav{font-size:20px}.nav button[aria-current=true]{background:#245eb5;color:white}@media(max-width:650px){h1{font-size:25px}.nav button{font-size:15px}.row{padding:16px}.nm{font-size:21px}}
-</style>
+.pref-option{display:block;margin:8px 0}.pref-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;padding:12px}.panel details{margin:12px 0}.panel select{font:inherit;background:var(--surface);color:var(--ink);padding:8px;border:1px solid var(--line);border-radius:8px}</style>
 </head>
 <body>
 <div class="wrap">
@@ -191,6 +191,14 @@ body{font-family:Heebo,Arial,sans-serif;font-size:18px;line-height:1.65} h1{font
   };
   function heTeam(t) { return TEAMS[t] || t; }
   var pushOn = false;
+  var prefs = {mode:'all',teams:[],players:[],events:['new','chg','rem','date','medical']};
+  var prefBusy = false;
+  try { var savedPrefs = JSON.parse(localStorage.getItem('notificationPreferences') || 'null'); if(savedPrefs) prefs = Object.assign(prefs,savedPrefs); } catch(e) {}
+  function prefPanel(){
+    var labels={new:'שחקן נוסף לדוח',chg:'שינוי סטטוס',rem:'שחקן הוסר מהדוח',date:'שינוי תאריך חזרה',medical:'עדכון רפואי'};
+    return '<h2>הגדרות התראות</h2><form id="pref-form"><label>קבלת התראות <select name="mode">'+[['all','כל הליגה'],['favorites','רק קבוצות ושחקנים במעקב'],['none','כבוי']].map(function(x){return '<option value="'+x[0]+'" '+(prefs.mode===x[0]?'selected':'')+'>'+x[1]+'</option>';}).join('')+'</select></label><h3>סוגי עדכונים</h3>'+Object.keys(labels).map(function(k){return '<label class="pref-option"><input type="checkbox" name="events" value="'+k+'" '+(prefs.events.includes(k)?'checked':'')+'> '+labels[k]+'</label>';}).join('')+'<details><summary>קבוצות במעקב</summary><div class="pref-grid">'+Object.keys(TEAMS).map(function(t){return '<label><input type="checkbox" name="teams" value="'+esc(t)+'" '+(prefs.teams.includes(t)?'checked':'')+'> '+esc(heTeam(t))+'</label>';}).join('')+'</div></details><details><summary>שחקנים במעקב</summary><div class="pref-grid">'+Array.from(new Set(prefs.players.concat(players.filter(function(p){return favorites[pkey(p)];}).map(function(p){return p.name;}),demo?[]:players.map(function(p){return p.name;})))).sort().map(function(n){return '<label><input type="checkbox" name="players" value="'+esc(n)+'" '+(prefs.players.includes(n)?'checked':'')+'> '+esc(n)+'</label>';}).join('')+'</div></details><p><button class="chip" type="submit" '+(prefBusy?'disabled':'')+'>שמור הגדרות התראות</button></p><p id="pref-result" role="status"></p></form><button class="chip" data-act="theme">החלפת מצב תצוגה</button>';
+  }
+
   var REFRESH = 120;
   var KEYS = ['out', 'doubt', 'q', 'dtd', 'prob', 'other'];
   var HE = { out: 'בחוץ', doubt: 'בספק', q: 'סימן שאלה', dtd: 'יום־יום', prob: 'כנראה ישחק', other: 'אחר' };
@@ -219,7 +227,7 @@ body{font-family:Heebo,Arial,sans-serif;font-size:18px;line-height:1.65} h1{font
   var notifOn = false;
   var tab = 'home', selectedTeam = '', favorites = {};
   try { favorites = JSON.parse(store.get('favorites') || '{}') || {}; changes = JSON.parse(store.get('history') || '[]').map(function(c){return {text:c.text,at:new Date(c.at)};}); } catch(e) {}
-  function showTab(t){tab=t;selectedTeam='';filter='all';query='';$('q').value='';render();}
+  function showTab(t){$('panel').dataset.dirty='0';tab=t;selectedTeam='';filter='all';query='';$('q').value='';render();}
   function renderPanel(){
     document.querySelectorAll('[data-tab]').forEach(function(b){b.setAttribute('aria-current',String(b.dataset.tab===tab));});
     var listMode=['home','injuries','favorites','teams'].includes(tab);
@@ -233,8 +241,8 @@ body{font-family:Heebo,Arial,sans-serif;font-size:18px;line-height:1.65} h1{font
     if(tab==='favorites') h='<h2>שחקנים במעקב</h2><p>לחץ על הכוכב ליד שחקן כדי לשמור אותו. מוצגים המועדפים שנמצאים בדוח הנוכחי.</p>';
     if(tab==='updates') h='<h2>היסטוריית עדכונים</h2><p>שינויים שנקלטו במכשיר הזה בזמן טעינת הדוח.</p>'+(!changes.length?'<p>אין עדכונים שנשמרו עדיין.</p>':'');
     if(tab==='games') h='<h2>משחקים</h2><p>לוח המשחקים עדיין לא מחובר למקור נתונים. יתווסף בשלב הבא.</p>';
-    if(tab==='settings') h='<h2>הגדרות</h2><p><button class="chip" data-act="theme">החלפת מצב תצוגה</button> <button class="chip" data-act="notif">'+(notifOn?'כיבוי':'הפעלת')+' התראות</button></p><p>רענון אוטומטי כל שתי דקות.</p>';
-    p.hidden=!h;p.className='panel';p.innerHTML=h;
+    if(tab==='settings') h=prefPanel();
+    if(tab==='settings' && p.querySelector('#pref-form') && (prefBusy || p.dataset.dirty==='1')) return; p.hidden=!h;p.className='panel';p.innerHTML=h;p.dataset.dirty='0';
   }
 
   function statusKey(s) {
@@ -330,7 +338,7 @@ body{font-family:Heebo,Arial,sans-serif;font-size:18px;line-height:1.65} h1{font
     changes = changes.slice(0, 100); store.set('history', JSON.stringify(changes));
     unseen += ev.length;
     updateTitle();
-    if (notifOn && !pushOn && 'Notification' in window && Notification.permission === 'granted') {
+    if (false && notifOn && !pushOn && 'Notification' in window && Notification.permission === 'granted') {
       try {
         if (ev.length <= 4) {
           ev.forEach(function (e) {
@@ -481,11 +489,11 @@ body{font-family:Heebo,Arial,sans-serif;font-size:18px;line-height:1.65} h1{font
       .then(function () { return navigator.serviceWorker.ready; })
       .then(function (reg) {
         return fetch('/api/vapid-public-key').then(function (r) { return r.json(); }).then(function (k) {
-          return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(k.key) });
+          return reg.pushManager.getSubscription().then(function(existing){return existing || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(k.key) });});
         });
       })
       .then(function (sub) {
-        return fetch('/api/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub) });
+        return fetch('/api/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({},sub.toJSON(),{preferences:prefs})) });
       })
       .then(function (r) { return r.ok; })
       .catch(function () { return false; });
@@ -505,33 +513,31 @@ body{font-family:Heebo,Arial,sans-serif;font-size:18px;line-height:1.65} h1{font
     }).catch(function () {});
   }
 
-  function toggleNotif() {
-    if (notifOn) {
-      notifOn = false; pushOn = false; store.set('notif', '0'); store.set('push', '0');
-      pushUnsubscribe();
-      notice = 'ההתראות כבויות.'; render(); return;
-    }
-    if (!('Notification' in window)) {
-      notice = 'הדפדפן הזה לא תומך בהתראות. באייפון צריך להוסיף את האתר למסך הבית ולפתוח אותו משם.';
-      render(); return;
-    }
-    var done = function (perm) {
-      if (perm !== 'granted') {
-        notice = 'ההתראות חסומות. אשר אותן בהגדרות האתר בדפדפן ונסה שוב.';
-        render(); return;
-      }
-      notifOn = true; store.set('notif', '1');
-      pushSubscribe().then(function (ok) {
-        pushOn = ok; store.set('push', ok ? '1' : '0');
-        notice = ok ? 'ההתראות פעילות, גם כשהדף סגור.' : 'ההתראות פעילות כל עוד הדף פתוח. התראות ברקע לא זמינות כרגע.';
-        render();
-      });
-    };
+  function toggleNotif() { showTab('settings'); $('panel').scrollIntoView({behavior:'smooth'}); }
+  document.addEventListener('change',function(e){if(e.target.closest('#pref-form')) $('panel').dataset.dirty='1';});
+  document.addEventListener('submit',async function(e){
+    if(e.target.id!=='pref-form')return; e.preventDefault(); if(prefBusy)return;
+    var form=e.target, data=new FormData(form), old=prefs;
+    var next={mode:data.get('mode'),teams:data.getAll('teams'),players:data.getAll('players'),events:data.getAll('events')};
+    if(next.mode==='favorites'&&!next.teams.length&&!next.players.length){$('pref-result').textContent='בחר לפחות קבוצה או שחקן אחד.';return;}
+    if(next.mode!=='none'&&!next.events.length){$('pref-result').textContent='בחר לפחות סוג עדכון אחד.';return;}
+    prefBusy=true; form.querySelector('button[type=submit]').disabled=true;
     try {
-      var r = Notification.requestPermission();
-      if (r && r.then) r.then(done);
-    } catch (e) { done('denied'); }
-  }
+      prefs=next;
+      if(next.mode==='none'){
+        var reg=await navigator.serviceWorker?.getRegistration(); var sub=reg&&await reg.pushManager.getSubscription();
+        if(sub){var res=await fetch('/api/subscribe',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({},sub.toJSON(),{preferences:next}))});if(!res.ok)throw Error('save');await sub.unsubscribe();}
+        notifOn=false;pushOn=false;
+      }else{
+        if(!('Notification' in window))throw Error('unsupported');
+        var perm=await Notification.requestPermission();if(perm!=='granted')throw Error('permission');
+        if(!await pushSubscribe())throw Error('save');notifOn=true;pushOn=true;
+      }
+      store.set('notificationPreferences',JSON.stringify(prefs));store.set('notif',notifOn?'1':'0');store.set('push',pushOn?'1':'0');
+      notice='הגדרות ההתראות נשמרו.';
+    }catch(err){prefs=old;notice='לא הצלחנו לשמור את ההתראות. בדוק הרשאות וחיבור ונסה שוב.';}
+    finally{prefBusy=false;$('panel').dataset.dirty='0';render();}
+  });
 
   document.addEventListener('click', function (e) {
     var el = e.target.closest('[data-f],[data-act],[data-tab],[data-team],[data-fav]');
