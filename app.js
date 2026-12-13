@@ -223,20 +223,9 @@ app.get('/', sendFile('index.html'));
 app.get('/index.html', sendFile('index.html'));
 app.get('/sw.js', sendFile('sw.js'));
 app.get('/manifest.webmanifest', sendFile('manifest.webmanifest'));
-
-/* ---------- NBA ARENA PWA ICONS ---------- */
-
-app.get('/icon-180.png', (req, res) => {
-  res.sendFile(path.join(__dirname, 'icon-180.png'));
-});
-
-app.get('/icon-192.png', (req, res) => {
-  res.sendFile(path.join(__dirname, 'icon-192.png'));
-});
-
-app.get('/icon-512.png', (req, res) => {
-  res.sendFile(path.join(__dirname, 'icon-512.png'));
-});
+app.get('/icon-180.png', sendFile('icon-180.png'));
+app.get('/icon-192.png', sendFile('icon-192.png'));
+app.get('/icon-512.png', sendFile('icon-512.png'));
 
 async function pollLoop() { await poll(); setTimeout(pollLoop, POLL_MS); }
 pollLoop();
@@ -976,3 +965,11 @@ const arenaBase='https://site.api.espn.com/apis/site/v2/sports/basketball/nba/';
 app.get('/api/arena/standings',async(req,res)=>{try{res.json(await centerFetch('arena:standings','https://site.api.espn.com/apis/v2/sports/basketball/nba/standings',300000));}catch(e){res.status(503).json({error:'Standings unavailable'});}});
 app.get('/api/arena/teams',async(req,res)=>{try{res.json(await centerFetch('arena:teams',arenaBase+'teams?limit=40',3600000));}catch(e){res.status(503).json({error:'Teams unavailable'});}});
 app.get('/api/arena/team/:id',async(req,res)=>{const id=req.params.id;if(!/^\d{1,3}$/.test(id))return res.sendStatus(400);const paths=['teams/'+id,'teams/'+id+'/roster','teams/'+id+'/schedule','teams/'+id+'/statistics'];const out=await Promise.allSettled(paths.map((p,i)=>centerFetch('arena:'+p,arenaBase+p,i===1?3600000:300000)));res.json(Object.fromEntries(['team','roster','schedule','statistics'].map((k,i)=>[k,out[i].status==='fulfilled'?out[i].value:null])));});
+
+/* Arena 5: live and news */
+app.get('/api/arena/live', async(req,res)=>{
+ try {const days=await Promise.all([loadSchedule(scheduleDay(-1)),loadSchedule(scheduleDay(0)),loadSchedule(scheduleDay(1))]);const games=[...new Map(days.flat().filter(g=>g.state==='in').map(g=>[g.id,g])).values()];res.set('Cache-Control','no-store');res.json({games});}catch(e){res.status(503).json({error:'Live unavailable'});}
+});
+app.get('/api/arena/news',async(req,res)=>{
+ try {const d=await centerFetch('arena:news',arenaBase+'news?limit=20',300000);const articles=(d.articles||[]).map(x=>({title:x.headline||'',description:x.description||'',published:x.published||'',url:x.links?.web?.href||'',source:'ESPN'})).filter(x=>x.title&&/^https:\/\/(www\.)?espn\.com\//i.test(x.url));res.json({articles});}catch(e){res.status(503).json({error:'News unavailable'});}
+});
