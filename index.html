@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="he" dir="rtl">
 <head>
@@ -608,7 +607,7 @@ he:{
   error:'אירעה שגיאה',
   loadError:'טעינת הנתונים נכשלה. ננסה שוב אוטומטית.',
   footer:'מקור הנתונים: ESPN. הנתונים ותאריכי החזרה עשויים להשתנות.',
-  translation:'שמות שחקנים ועדכונים רפואיים חופשיים מוצגים בשפת המקור בשלב זה.',
+  translation:'התרגום אוטומטי. כאשר תרגום אינו זמין, יוצג הטקסט המקורי.',
   seasonStats:'ממוצעי העונה',
   active:'התראות פעילות',
   inactive:'התראות כבויות'
@@ -836,6 +835,51 @@ const EVENT_KEYS=['new','chg','rem','date','medical'];
 const TABS=['home','injuries','teams','favorites','updates','games','settings'];
 
 let players=[];
+let hebrewTranslations={};
+let translationLoading=false;
+function translatedName(name,id){
+  if(lang==='en')return name;
+  const entry=hebrewTranslations[id]||Object.values(hebrewTranslations).find(x=>x.sourceName===name);
+  return entry?.sourceName===name&&entry.name?entry.name:name;
+}
+function translatedDetail(p){
+  const entry=hebrewTranslations[p.athleteId||p.id];
+  return lang==='he'&&entry?.sourceDetail===p.detail&&entry.detail?entry.detail:injuryText(p.detail);
+}
+function translatedComment(p){
+  const entry=hebrewTranslations[p.athleteId||p.id];
+  return lang==='he'&&entry?.sourceComment===p.comment&&entry.comment?entry.comment:p.comment;
+}
+function translatedPosition(value){
+  const positions={PG:'רכז',SG:'קלע',SF:'סמול פורוורד',PF:'פאוור פורוורד',C:'סנטר',G:'גארד',F:'פורוורד'};
+  return lang==='he'?(positions[value]||value):value;
+}
+async function loadTranslations(){
+  if(translationLoading)return;
+  translationLoading=true;
+  try{
+    const response=await fetch('/api/translations',{cache:'no-store'});
+    if(!response.ok)return;
+    const data=await response.json();
+    if(!data||typeof data!=='object'||Array.isArray(data))return;
+    hebrewTranslations=data;
+    renderPlayers();
+    renderHistory();
+    if(tab==='settings'){
+      document.querySelectorAll('[data-pref-player]').forEach(el=>{
+        const id=el.dataset.prefPlayer;
+        const player=knownPlayers[id];
+        const label=el.closest('label');
+        if(!player||!label)return;
+        const name=translatedName(player.name,id);
+        const bdi=label.querySelector('bdi');
+        if(bdi)bdi.textContent=name;
+        label.dataset.playerName=(player.name+' '+name+' '+teamName(player.team)).toLowerCase();
+      });
+    }
+  }catch(error){console.error('Translation loading failed',error);}
+  finally{translationLoading=false;}
+}
 let stats={};
 let tab='home';
 let filter='all';
@@ -919,7 +963,7 @@ function normalize(data){
         k:statusKey(status),
         detail:[d.type,d.location].filter(Boolean).join(' · '),
         back:d.returnDate||'',
-        comment:injury.shortComment||injury.longComment||''
+        comment:injury.longComment||injury.shortComment||''
       };
 
       result.push(player);
@@ -997,6 +1041,7 @@ function addHistory(type,p,old){
   history.unshift({
     type,
     name:p.name,
+    athleteId:p.athleteId,
     team:p.team,
     status:p.k,
     from:old?.k||'',
@@ -1260,8 +1305,8 @@ function playerHTML(p){
 
     '<div class="player-head">'+portrait+
     '<div class="player-info">'+
-    '<bdi class="player-name">'+esc(p.name)+'</bdi>'+
-    '<span class="muted">'+esc(p.position)+'</span>'+
+    '<bdi class="player-name">'+esc(translatedName(p.name,p.athleteId))+'</bdi>'+
+    '<span class="muted">'+esc(translatedPosition(p.position))+'</span>'+
     '</div>'+
 
     '<button class="favorite '+(isFavorite?'active':'')+
@@ -1273,7 +1318,7 @@ function playerHTML(p){
     '<div class="status">'+esc(t(p.k))+'</div>'+
 
     '<div><div class="muted">'+t('injury')+'</div>'+
-    '<div dir="auto">'+esc(injuryText(p.detail))+'</div></div>'+
+    '<div dir="auto">'+esc(translatedDetail(p))+'</div></div>'+
 
     '<div class="return-box">'+
     '<div class="muted">'+t('return')+'</div>'+
@@ -1284,7 +1329,7 @@ function playerHTML(p){
 
     (p.comment
       ? '<strong>'+t('medical')+'</strong>'+
-        '<p class="medical" dir="auto">'+esc(p.comment)+'</p>'
+        '<p class="medical" dir="auto">'+esc(translatedComment(p))+'</p>'
       : '')+
 
     '</article>';
@@ -1305,7 +1350,7 @@ function renderPlayers(){
     (tab!=='favorites'||favorites[playerKey(p)])&&
     (tab!=='teams'||p.team===selectedTeam)&&
     (filter==='all'||p.k===filter)&&
-    (!q||(p.name+' '+p.team+' '+teamName(p.team))
+    (!q||(p.name+' '+translatedName(p.name,p.athleteId)+' '+p.team+' '+teamName(p.team))
       .toLowerCase().includes(q))
   );
 
@@ -1340,7 +1385,7 @@ function renderPlayers(){
 }
 
 function historyText(item){
-  const prefix=item.name+' — ';
+  const prefix=translatedName(item.name,item.athleteId)+' — ';
 
   if(item.type==='new')
     return prefix+t('newPlayer')+' · '+t(item.status);
@@ -1467,10 +1512,10 @@ function settingsHTML(){
     const player=available[id];
 
     html+='<label class="option" data-player-name="'+
-      esc((player.name+' '+teamName(player.team)).toLowerCase())+
+      esc((player.name+' '+translatedName(player.name,id)+' '+teamName(player.team)).toLowerCase())+
       '"><input type="checkbox" data-pref-player="'+esc(id)+'" '+
       (p.players.includes(id)?'checked':'')+'>'+
-      '<span><bdi>'+esc(player.name)+'</bdi>'+
+      '<span><bdi>'+esc(translatedName(player.name,id))+'</bdi>'+
       '<small class="muted"> · '+esc(teamName(player.team))+
       '</small></span></label>';
   }
@@ -1906,6 +1951,8 @@ document.addEventListener('visibilitychange',function(){
 render(true);
 
 load().then(loadStats);
+loadTranslations();
+setInterval(loadTranslations,15000);
 
 checkNotificationState();
 
