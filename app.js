@@ -224,6 +224,20 @@ app.get('/index.html', sendFile('index.html'));
 app.get('/sw.js', sendFile('sw.js'));
 app.get('/manifest.webmanifest', sendFile('manifest.webmanifest'));
 
+/* ---------- NBA ARENA PWA ICONS ---------- */
+
+app.get('/icon-180.png', (req, res) => {
+  res.sendFile(path.join(__dirname, 'icon-180.png'));
+});
+
+app.get('/icon-192.png', (req, res) => {
+  res.sendFile(path.join(__dirname, 'icon-192.png'));
+});
+
+app.get('/icon-512.png', (req, res) => {
+  res.sendFile(path.join(__dirname, 'icon-512.png'));
+});
+
 async function pollLoop() { await poll(); setTimeout(pollLoop, POLL_MS); }
 pollLoop();
 app.listen(PORT, () => console.log('Listening on port ' + PORT));
