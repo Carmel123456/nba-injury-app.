@@ -16,6 +16,7 @@
 })();
 </script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&family=Inter:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&amp;family=Inter:wght@400;600;700&amp;display=swap">
 <style>
 :root {
   --bg: #EDF1F4; --surface: #FFFFFF; --ink: #13202E; --muted: #546577; --line: #D3DBE2;
@@ -124,6 +125,10 @@ footer { margin-top: 36px; color: var(--muted); font-size: .82rem; }
 @media (max-width: 420px) { h1 { font-size: 1.6rem; } }
 
 body{font-size:17px}.wrap{max-width:1440px;padding:30px 32px 100px;margin:auto}header.top{padding:24px;background:var(--surface);border:1px solid var(--line);border-radius:20px}.sub{font-size:1rem}.nav{display:flex;gap:8px;margin:20px 0;overflow:auto}.nav button,.fav{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 16px;white-space:nowrap}.nav button[aria-current=true]{background:var(--focus);color:var(--bg)}.team h2{position:static;border:0;padding:12px 0}.team h2 .en{display:block;margin:0}.team ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px}.row{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;grid-template-columns:5px minmax(0,1fr) auto;box-shadow:0 3px 12px #00000008}.nm{font-family:Inter,Heebo,sans-serif;font-size:1.15rem}.cm{display:block;font-size:1rem;line-height:1.6}.st span{display:block;max-width:150px}.player-stats{font-size:14px!important;font-weight:600;white-space:normal}.panel{background:var(--surface);border:1px solid var(--line);padding:20px;border-radius:16px;margin:16px 0}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.tile{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--surface);text-align:start}.tile b{display:block;font-size:1.7rem}.fav{padding:3px 9px;margin-inline-start:8px}.fav[aria-pressed=true]{color:var(--q)}[hidden]{display:none!important}@media(max-width:650px){.wrap{padding:12px 12px 100px}.nav{position:fixed;bottom:0;left:0;right:0;z-index:10;margin:0;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line)}.nav button{padding:10px;font-size:14px}header.top{padding:15px}.row{padding:12px}.st span{max-width:110px}}
+
+
+
+body{font-family:Heebo,Arial,sans-serif;font-size:18px;line-height:1.65} h1{font-size:32px}.nav button{font-size:18px;font-weight:600}.team h2{font-size:24px;align-items:center}.team h2 .en{font-size:16px}.team-title{display:flex;align-items:center;gap:12px}.team-logo{width:48px;height:48px;object-fit:contain}.team ul{grid-template-columns:repeat(auto-fit,minmax(min(100%,365px),1fr));align-items:stretch}.row{display:flex;flex-direction:column;gap:14px;border-inline-start:5px solid var(--c);padding:20px;min-width:0}.row .mark{display:none}.player-head{display:flex;align-items:center;gap:12px}.portrait{width:78px;height:78px;object-fit:contain;background:var(--bg);border-radius:12px;flex-shrink:0}.player-info{flex:1;min-width:0}.nm{font-size:22px;line-height:1.25;display:block;overflow-wrap:anywhere}.pos{font-size:15px;margin:0}.st{text-align:start}.st strong{font-size:18px}.injury-detail{font-size:17px;color:var(--ink)}.return-box{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px 16px}.return-box small{display:block;font-size:16px;color:var(--muted)}.return-box b{display:block;font-size:23px;color:var(--ink)}.player-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0!important}.stat-cell{background:var(--bg);border-radius:10px;padding:8px;text-align:center}.stat-cell b{display:block;font:700 20px Inter,Arial,sans-serif}.stat-cell span{font-size:14px;color:var(--muted)}.cm{font-size:16px;color:var(--ink);line-height:1.65;overflow:visible;margin:0}.medical-title{font-size:16px;font-weight:700}.fav{font-size:20px}.nav button[aria-current=true]{background:#245eb5;color:white}@media(max-width:650px){h1{font-size:25px}.nav button{font-size:15px}.row{padding:16px}.nm{font-size:21px}}
 </style>
 </head>
 <body>
@@ -393,6 +398,18 @@ body{font-size:17px}.wrap{max-width:1440px;padding:30px 32px 100px;margin:auto}h
     $('changes').innerHTML = '<details class="changes" open><summary>שינויים אחרונים (' + changes.length + ')</summary><ul>' + items + '</ul></details>';
   }
 
+  function returnInfo(raw) {
+    var m = String(raw || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return {date:'טרם נקבע',note:'אין תאריך חזרה זמין'};
+    var date = new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));
+    if (date.getUTCMonth() !== +m[2]-1 || date.getUTCDate() !== +m[3]) return {date:'טרם נקבע',note:'אין תאריך תקין'};
+    var parts = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(new Date());
+    var v = {}; parts.forEach(function(x){v[x.type]=x.value;});
+    var days = Math.round((date-Date.UTC(+v.year,+v.month-1,+v.day))/86400000);
+    return {date:new Intl.DateTimeFormat('he-IL',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(date),note:days>0?'בעוד '+days+' ימים · הערכה בלבד':days===0?'היום · הערכה בלבד':'התאריך חלף · יש להמתין לעדכון'};
+  }
+  var logoCodes = ['atl','bos','bkn','cha','chi','cle','dal','den','det','gs','hou','ind','lac','lal','mem','mia','mil','min','no','ny','okc','orl','phi','phx','por','sac','sa','tor','utah','wsh'];
+  function teamLogo(team){var i=Object.keys(TEAMS).indexOf(team);return i<0?'':'<img class="team-logo" alt="" loading="lazy" src="https://a.espncdn.com/i/teamlogos/nba/500/'+logoCodes[i]+'.png" onerror="this.hidden=true">';}
   function renderList() {
     var q = query.trim().toLowerCase();
     var vis = players.filter(function (p) {
@@ -408,14 +425,15 @@ body{font-size:17px}.wrap{max-width:1440px;padding:30px 32px 100px;margin:auto}h
       var rows = by[team].sort(function (a, b) {
         return KEYS.indexOf(a.k) - KEYS.indexOf(b.k) || a.name.localeCompare(b.name);
       }).map(function (p) {
-        var sub = [p.detail, p.back ? 'חזרה צפויה: ' + p.back : ''].filter(Boolean).join(' · ');
-        return '<li class="row ' + p.k + '"><span class="mark"></span>' +
-          '<div><bdi class="nm">' + esc(p.name) + '</bdi>' + (p.pos ? '<span class="pos">' + esc(p.pos) + '</span>' : '') +
-          '<button class="fav" data-fav="'+esc(pkey(p))+'" aria-label="מעקב אחר שחקן" aria-pressed="'+Boolean(favorites[pkey(p)])+'">'+(favorites[pkey(p)]?'★':'☆')+'</button>' + (fresh[pkey(p)] ? '<span class="fresh">עודכן</span>' : '') + '</div>' +
-          '<div class="st"><strong>' + esc(label(p.k, p.status)) + '</strong>' + (sub ? '<span dir="auto">' + esc(sub) + '</span>' : '') + '</div>' +
-          (p.comment ? '<p class="cm" dir="auto">' + esc(p.comment) + '</p>' : '') + '</li>';
+        var ret = returnInfo(p.back);
+        return '<li class="row '+p.k+'"><div class="player-head"><div class="player-info"><bdi class="nm">'+esc(p.name)+'</bdi><span class="pos">'+esc(p.pos)+'</span></div>'+
+          '<button class="fav" data-fav="'+esc(pkey(p))+'" aria-label="מעקב אחר שחקן" aria-pressed="'+Boolean(favorites[pkey(p)])+'">'+(favorites[pkey(p)]?'★':'☆')+'</button></div>'+
+          '<div class="st"><strong>'+esc(label(p.k,p.status))+'</strong>'+(fresh[pkey(p)]?' <span class="fresh">עודכן</span>':'')+'</div>'+
+          '<div><small>סוג הפציעה</small><div class="injury-detail" dir="auto">'+esc(p.detail||'לא צוין')+'</div></div>'+
+          '<div class="return-box"><small>תאריך חזרה משוער</small><b>'+esc(ret.date)+'</b><small>'+esc(ret.note)+'</small></div><div class="stats-slot"></div>'+
+          (p.comment?'<div class="medical-title">עדכון רפואי אחרון</div><p class="cm" dir="auto">'+esc(p.comment)+'</p>':'')+'</li>';
       }).join('');
-      return '<section class="team"><h2><div><bdi>' + esc(heTeam(team)) + '</bdi>' + (heTeam(team) !== team ? '<bdi class="en">' + esc(team) + '</bdi>' : '') + '</div><span class="cnt">' + by[team].length + '</span></h2><ul>' + rows + '</ul></section>';
+      return '<section class="team"><h2><div class="team-title">'+teamLogo(team)+'<div><bdi>' + esc(heTeam(team)) + '</bdi>' + (heTeam(team) !== team ? '<bdi class="en">' + esc(team) + '</bdi>' : '') + '</div></div><span class="cnt">' + by[team].length + '</span></h2><ul>' + rows + '</ul></section>';
     }).join('');
     $('list').innerHTML = html;
   }
@@ -563,37 +581,25 @@ body{font-size:17px}.wrap{max-width:1440px;padding:30px 32px 100px;margin:auto}h
   }
 
   function renderStats() {
-    const walker = document.createTreeWalker(
-      list, NodeFilter.SHOW_TEXT
-    );
-
-    const nodes = [];
-    while (walker.nextNode()) {
-      nodes.push(walker.currentNode);
-    }
-
-    nodes.forEach(node => {
-      const id = ids.get(normalize(node.textContent));
-      if (!id || !stats[id]) return;
-
-      const parent = node.parentElement;
-      if (parent.querySelector('.player-stats')) return;
-
-      const s = stats[id];
-      const box = document.createElement('div');
-      box.className = 'player-stats';
-      box.style.cssText =
-        'font-size:12px;opacity:.85;margin-top:6px;line-height:1.8;direction:ltr;text-align:right';
-
-      box.textContent =
-        'PTS ' + (s.PTS ?? '-') +
-        ' | REB ' + (s.REB ?? '-') +
-        ' | AST ' + (s.AST ?? '-') +
-        ' | STL ' + (s.STL ?? '-') +
-        ' | BLK ' + (s.BLK ?? '-') +
-        ' | MIN ' + (s.MIN ?? '-');
-
-      parent.appendChild(box);
+    list.querySelectorAll('.row').forEach(row => {
+      const name = row.querySelector('.nm');
+      if (!name) return;
+      const id = ids.get(normalize(name.textContent));
+      if (!id) return;
+      const head = row.querySelector('.player-head');
+      if (/^\d+$/.test(id) && !head.querySelector('.portrait')) {
+        const img = document.createElement('img'); img.className='portrait'; img.alt=''; img.loading='lazy';
+        img.src='https://a.espncdn.com/i/headshots/nba/players/full/'+id+'.png';
+        img.onerror=()=>{img.hidden=true;}; head.prepend(img);
+      }
+      const slot=row.querySelector('.stats-slot');
+      if (!slot || slot.querySelector('.player-stats') || !stats[id]) return;
+      const box=document.createElement('div'); box.className='player-stats';
+      [['PTS','נקודות'],['REB','ריבאונדים'],['AST','אסיסטים'],['STL','חטיפות'],['BLK','חסימות'],['MIN','דקות']].forEach(([key,label])=>{
+        const cell=document.createElement('div');cell.className='stat-cell';
+        const b=document.createElement('b');b.textContent=stats[id][key]??'—';
+        const t=document.createElement('span');t.textContent=label;cell.append(b,t);box.append(cell);
+      }); slot.append(box);
     });
   }
 
