@@ -473,3 +473,217 @@ checkCompletedGames();
 setInterval(checkCompletedGames, 60 * 1000);
   res.json(result);
 });
+/* ---------- Hebrew translation ---------- */
+
+const crypto = require('crypto');
+
+const translationMemory = new Map();
+const translationPending = new Map();
+
+async function translationDB(route, method = 'GET', body) {
+  const response = await fetch(
+    dbUrl.replace(/\/$/, '') + '/rest/v1/' + route,
+    {
+      method,
+      headers: {
+        apikey: dbKey,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=ignore-duplicates,return=minimal'
+      },
+      ...(body === undefined ? {} : {
+        body: JSON.stringify(body)
+      }),
+      signal: AbortSignal.timeout(15000)
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error('Translation database HTTP ' + response.status);
+  }
+
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
+}
+
+async function translateHebrew(value) {
+  const source = String(value || '').trim();
+
+  if (!source) return '';
+
+  const hash = crypto
+    .createHash('sha256')
+    .update(source)
+    .digest('hex');
+
+  if (translationMemory.has(hash)) {
+    return translationMemory.get(hash);
+  }
+
+  if (translationPending.has(hash)) {
+    return translationPending.get(hash);
+  }
+
+  const task = (async () => {
+    try {
+      const saved = await translationDB(
+        'translation_cache?source_hash=eq.' +
+        hash +
+        '&select=translated_text'
+      );
+
+      if (saved?.length) {
+        const translated = saved[0].translated_text;
+        translationMemory.set(hash, translated);
+        return translated;
+      }
+
+      const apiKey = process.env.GOOGLE_TRANSLATE_API_KEY;
+
+      if (!apiKey) return null;
+
+      const allowed = await translationDB(
+        'rpc/reserve_translation_quota',
+        'POST',
+        {
+          p_characters: Array.from(source).length
+        }
+      );
+
+      if (allowed !== true) return null;
+
+      const response = await fetch(
+        'https://translation.googleapis.com/language/translate/v2',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Goog-Api-Key': apiKey
+          },
+          body: JSON.stringify({
+            q: source,
+            source: 'en',
+            target: 'he',
+            format: 'text'
+          }),
+          signal: AbortSignal.timeout(15000)
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error('Google Translation HTTP ' + response.status);
+      }
+
+      const data = await response.json();
+
+      const translated =
+        data.data?.translations?.[0]?.translatedText;
+
+      if (!translated) return null;
+
+      await translationDB(
+        'translation_cache',
+        'POST',
+        {
+          source_hash: hash,
+          source_text: source,
+          translated_text: translated
+        }
+      );
+
+      translationMemory.set(hash, translated);
+
+      return translated;
+
+    } catch (error) {
+      console.error('Translation failed:', error.message);
+      return null;
+    }
+  })();
+
+  translationPending.set(hash, task);
+
+  try {
+    return await task;
+  } finally {
+    translationPending.delete(hash);
+  }
+}
+
+let hebrewTranslations = {};
+let translationBusy = false;
+
+async function refreshHebrewTranslations() {
+  if (translationBusy || !cache?.raw) return;
+
+  translationBusy = true;
+
+  try {
+    const next = {};
+
+    for (const team of cache.raw.injuries || []) {
+      for (const injury of team.injuries || []) {
+        const athlete = injury.athlete || {};
+        const details = injury.details || {};
+
+        const link = (athlete.links || []).find(
+          l => /\/id\/\d+/.test(l.href || '')
+        );
+
+        const id = String(
+          athlete.id ||
+          link?.href.match(/\/id\/(\d+)/)?.[1] ||
+          injury.id ||
+          athlete.displayName ||
+          ''
+        );
+
+        if (!id) continue;
+
+        const name =
+          athlete.displayName || athlete.fullName || '';
+
+        const detail = [
+          details.type,
+          details.location
+        ].filter(Boolean).join(' · ');
+
+        const comment =
+          injury.longComment || injury.shortComment || '';
+
+        const nameHe = await translateHebrew(name);
+        const detailHe = await translateHebrew(detail);
+        const commentHe = await translateHebrew(comment);
+
+        next[id] = {
+          name: nameHe,
+          detail: detailHe,
+          comment: commentHe,
+          sourceName: name,
+          sourceDetail: detail,
+          sourceComment: comment
+        };
+
+        hebrewTranslations[id] = next[id];
+      }
+    }
+
+    hebrewTranslations = next;
+
+  } catch (error) {
+    console.error('Translation refresh:', error.message);
+  } finally {
+    translationBusy = false;
+  }
+}
+
+app.get('/api/translations', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(hebrewTranslations);
+});
+
+setTimeout(refreshHebrewTranslations, 5000);
+
+setInterval(
+  refreshHebrewTranslations,
+  120000
+);
