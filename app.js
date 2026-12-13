@@ -8,7 +8,6 @@ const PORT = process.env.PORT || 3000;
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries';
 const POLL_MS = 60 * 1000;
 const DATA = process.env.DATA_DIR || __dirname;
-const SUBS_FILE = path.join(DATA, 'subscriptions.json');
 const VAPID_FILE = path.join(DATA, 'vapid.json');
 const SNAP_FILE = path.join(DATA, 'snapshot.json');
 
@@ -46,7 +45,29 @@ if (!vapid.publicKey || !vapid.privateKey) {
 }
 webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@example.com', vapid.publicKey, vapid.privateKey);
 
-let subs = readJson(SUBS_FILE, []);
+const dbUrl = process.env.SUPABASE_URL;
+const dbKey = process.env.SUPABASE_SECRET_KEY;
+async function db(query = '', method = 'GET', body, prefer) {
+  if (!dbUrl || !dbKey) throw new Error('Supabase configuration missing');
+  const r = await fetch(dbUrl.replace(/\/$/, '') + '/rest/v1/push_subscriptions' + query, {
+    method, headers: { apikey: dbKey, 'Content-Type': 'application/json', ...(prefer ? { Prefer: prefer } : {}) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(15000)
+  });
+  if (!r.ok) throw new Error('Supabase HTTP ' + r.status);
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
+}
+const endpointQuery = ep => '?endpoint=eq.' + encodeURIComponent(ep);
+function validSubscription(s) {
+  if (!s || typeof s.endpoint !== 'string' || s.endpoint.length > 2048 || !s.keys) return false;
+  try {
+    const u = new URL(s.endpoint);
+    const allowed = ['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com', 'notify.windows.com', 'push.apple.com'];
+    return u.protocol === 'https:' && !u.username && !u.password && !u.port && allowed.some(h => u.hostname === h || u.hostname.endsWith('.' + h)) &&
+      /^[A-Za-z0-9_-]{87}$/.test(s.keys.p256dh || '') && /^[A-Za-z0-9_-]{22}$/.test(s.keys.auth || '');
+  } catch { return false; }
+}
+
 
 /* ---------- injury data ---------- */
 function statusKey(s) {
@@ -67,7 +88,7 @@ function normalize(j) {
     for (const i of t.injuries || []) {
       const a = i.athlete || {};
       out.push({
-        id: String(a.id || i.id || a.displayName),
+        id: String(a.id || (a.links || []).find(l => /\/id\/\d+/.test(l.href || ''))?.href.match(/\/id\/(\d+)/)?.[1] || i.id || a.displayName),
         team: t.displayName || '',
         name: a.displayName || a.fullName || '—',
         status: i.status || (i.type && i.type.description) || ''
@@ -95,20 +116,28 @@ function eventText(e) {
 }
 
 async function notifyAll(ev) {
-  if (!subs.length) return;
-  const msgs = ev.length <= 4
-    ? ev.map((e) => ({ title: teamHe(e.p.team) || 'דוח פצועים NBA', body: eventText(e), tag: 'inj-' + keyOf(e.p) }))
-    : [{ title: 'דוח פצועים NBA', body: `${ev.length} שינויים בדוח הפצועים`, tag: 'inj-batch' }];
-  const dead = new Set();
-  await Promise.all(subs.flatMap((s) => msgs.map((m) =>
-    webpush.sendNotification(s, JSON.stringify(m)).catch((err) => {
-      if (err.statusCode === 404 || err.statusCode === 410) dead.add(s.endpoint);
-      else console.error('push failed:', err.statusCode || err.message);
-    })
-  )));
-  if (dead.size) {
-    subs = subs.filter((s) => !dead.has(s.endpoint));
-    writeJson(SUBS_FILE, subs);
+  let after = '';
+  while (true) {
+    const subs = await db('?enabled=eq.true&order=endpoint&limit=100' + (after ? '&endpoint=gt.' + encodeURIComponent(after) : ''));
+    if (!subs.length) break;
+    for (const s of subs) {
+      if (!validSubscription(s)) continue;
+      const selected = ev.filter(e => (s.event_types || []).includes(e.t) &&
+        (s.notification_mode === 'all' || (s.notification_mode === 'favorites' &&
+          ((s.favorite_teams || []).includes(e.p.team) || (s.favorite_players || []).includes(e.p.id)))));
+      if (!selected.length || s.frequency !== 'instant' || s.quiet_hours_enabled) continue;
+      const msgs = selected.length <= 4 ? selected.map(e => ({title: teamHe(e.p.team), body: eventText(e), tag: 'inj-' + keyOf(e.p)})) :
+        [{title: 'דוח פצועים NBA', body: selected.length + ' שינויים בדוח הפצועים', tag: 'inj-batch'}];
+      for (const m of msgs) {
+        try { await webpush.sendNotification({endpoint:s.endpoint, keys:s.keys}, JSON.stringify(m), {timeout:10000}); }
+        catch (err) {
+          if ([404,410].includes(err.statusCode)) { await db(endpointQuery(s.endpoint), 'PATCH', {enabled:false}); break; }
+          console.error('push failed:', err.statusCode || 'network error');
+        }
+      }
+    }
+    if (subs.length < 100) break;
+    after = subs[subs.length - 1].endpoint;
   }
 }
 
@@ -127,7 +156,7 @@ async function poll() {
     const now = new Map(list.map((p) => [keyOf(p), p]));
     if (prev) {
       const ev = diff(prev, now);
-      if (ev.length) { console.log(ev.length + ' changes'); await notifyAll(ev); }
+      if (ev.length) { console.log(ev.length + ' changes'); try { await notifyAll(ev); } catch (e) { console.error('notification delivery:', e.message); } }
     }
     prev = now;
     cache = { raw, t: Date.now() };
@@ -147,20 +176,25 @@ app.get('/api/injuries', (req, res) => {
   res.json(cache.raw);
 });
 app.get('/api/vapid-public-key', (req, res) => res.json({ key: vapid.publicKey }));
-app.post('/api/subscribe', (req, res) => {
+app.post('/api/subscribe', async (req, res) => {
   const s = req.body;
-  if (!s || typeof s.endpoint !== 'string' || !s.keys) return res.status(400).json({ error: 'bad subscription' });
-  if (!subs.some((x) => x.endpoint === s.endpoint)) {
-    subs.push({ endpoint: s.endpoint, keys: s.keys });
-    writeJson(SUBS_FILE, subs);
-  }
-  res.json({ ok: true });
+  if (!validSubscription(s)) return res.status(400).json({error:'bad subscription'});
+  try {
+    await db('', 'POST', {endpoint:s.endpoint, keys:s.keys, enabled:true, notification_mode:'all', event_types:['new','chg','rem'], updated_at:new Date().toISOString()}, 'resolution=ignore-duplicates,return=minimal');
+    await db(endpointQuery(s.endpoint) + '&keys=eq.' + encodeURIComponent(JSON.stringify(s.keys)), 'PATCH', {enabled:true,updated_at:new Date().toISOString()});
+    res.json({ok:true});
+  } catch (e) { console.error('subscribe:', e.message); res.status(503).json({error:'database unavailable'}); }
 });
-app.post('/api/unsubscribe', (req, res) => {
-  const ep = req.body && req.body.endpoint;
-  subs = subs.filter((x) => x.endpoint !== ep);
-  writeJson(SUBS_FILE, subs);
-  res.json({ ok: true });
+app.post('/api/unsubscribe', async (req, res) => {
+  const ep = req.body?.endpoint;
+  if (typeof ep !== 'string' || ep.length > 2048) return res.status(400).json({error:'bad endpoint'});
+  try { await db(endpointQuery(ep), 'DELETE'); res.json({ok:true}); }
+  catch (e) { console.error('unsubscribe:', e.message); res.status(503).json({error:'database unavailable'}); }
+});
+app.get('/api/database-health', async (req,res) => {
+  res.set('Cache-Control','no-store');
+  try { await db('?select=endpoint&limit=1'); res.json({ok:true}); }
+  catch { res.status(503).json({ok:false}); }
 });
 const sendFile = (name) => (req, res) => res.sendFile(path.join(__dirname, name));
 app.get('/', sendFile('index.html'));
