@@ -91,6 +91,7 @@ function normalize(j) {
         id: String(a.id || (a.links || []).find(l => /\/id\/\d+/.test(l.href || ''))?.href.match(/\/id\/(\d+)/)?.[1] || i.id || a.displayName),
         team: t.displayName || '',
         name: a.displayName || a.fullName || '—',
+        detail: [i.details?.type, i.details?.location].filter(Boolean).join(' · '),
         status: i.status || (i.type && i.type.description) || '', back: i.details?.returnDate || '', comment: i.shortComment || i.longComment || ''
       });
     }
@@ -309,7 +310,10 @@ app.get('/api/player-stats', async (req, res) => {
   }));
 
   res.set('Cache-Control', 'no-store');
-  /* ---------- Automatic post-game stats refresh ---------- */
+  res.json(result);
+});
+
+/* ---------- Automatic post-game stats refresh ---------- */
 
 const SCOREBOARD_URL =
   'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard';
@@ -471,8 +475,6 @@ async function checkCompletedGames() {
 checkCompletedGames();
 
 setInterval(checkCompletedGames, 60 * 1000);
-  res.json(result);
-});
 /* ---------- Hebrew translation ---------- */
 
 const crypto = require('crypto');
@@ -836,3 +838,51 @@ app.get('/api/injury-history/:id', async (req, res) => {
 
 setTimeout(recordInjuryHistory, 10000);
 setInterval(recordInjuryHistory, 120000);
+
+/* ---------- NBA schedule ---------- */
+const scheduleCache = new Map();
+const schedulePending = new Map();
+function scheduleDay(offset) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(new Date());
+  const get = k => Number(parts.find(p => p.type === k).value);
+  return new Date(Date.UTC(get('year'), get('month') - 1, get('day') + offset)).toISOString().slice(0,10);
+}
+function israelDay(value) {
+  const parts = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(value));
+  return ['year','month','day'].map(k => parts.find(p => p.type === k).value).join('-');
+}
+async function loadSchedule(day) {
+  const old = scheduleCache.get(day);
+  if (old && Date.now() - old.time < 30000) return old.games;
+  if (schedulePending.has(day)) return schedulePending.get(day);
+  const task = (async () => {
+    const base = new Date(day + 'T00:00:00Z');
+    const previous = new Date(base.getTime()-86400000).toISOString().slice(0,10).replace(/-/g,'');
+    const next = new Date(base.getTime()+86400000).toISOString().slice(0,10).replace(/-/g,'');
+    const r = await fetch(SCOREBOARD_URL + '?dates=' + previous + '-' + next + '&limit=100', {signal:AbortSignal.timeout(15000)});
+    if (!r.ok) throw new Error('Scoreboard HTTP '+r.status);
+    const data = await r.json();
+    if (!Array.isArray(data.events)) throw new Error('Invalid scoreboard');
+    const games = data.events.filter(g => Number.isFinite(Date.parse(g.date)) && israelDay(g.date) === day).map(g => {
+      const c = g.competitions?.[0] || {};
+      const status = c.status || g.status || {};
+      return {id:String(g.id),date:g.date,state:status.type?.state || 'pre',completed:!!status.type?.completed,status:status.type?.name || '',period:status.period || 0,clock:status.displayClock || '',teams:(c.competitors || []).map(t => ({id:String(t.team?.id || ''),name:t.team?.displayName || '',logo:t.team?.logo || '',side:t.homeAway,score:t.score ?? null}))};
+    }).sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
+    scheduleCache.set(day,{time:Date.now(),games});
+    for (const [key,value] of scheduleCache) if (Date.now()-value.time>86400000) scheduleCache.delete(key);
+    return games;
+  })();
+  schedulePending.set(day,task);
+  try {return await task;} finally {schedulePending.delete(day);}
+}
+app.get('/api/games', async (req,res) => {
+  const day = req.query.date === undefined ? scheduleDay(0) : req.query.date;
+  if (typeof day !== 'string' || !Array.from({length:7},(_,i)=>scheduleDay(i)).includes(day)) return res.status(400).json({error:'Choose a date within the next seven days'});
+  try {
+    const games = await loadSchedule(day);
+    res.set('Cache-Control','no-store');
+    res.json({date:day,timezone:'Asia/Jerusalem',games});
+  } catch(e) {console.error('Schedule:',e.message);res.status(503).json({error:'Schedule unavailable'});}
+});
