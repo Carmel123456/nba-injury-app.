@@ -524,5 +524,99 @@ footer { margin-top: 36px; color: var(--muted); font-size: .82rem; }
   load();
 })();
 </script>
-</body>
+<script>
+(function () {
+  const list = document.getElementById('list');
+  if (!list) return;
+
+  let stats = {};
+  let ids = new Map();
+
+  function normalize(s) {
+    return String(s || '').toLowerCase().trim();
+  }
+
+  function renderStats() {
+    const walker = document.createTreeWalker(
+      list, NodeFilter.SHOW_TEXT
+    );
+
+    const nodes = [];
+    while (walker.nextNode()) {
+      nodes.push(walker.currentNode);
+    }
+
+    nodes.forEach(node => {
+      const id = ids.get(normalize(node.textContent));
+      if (!id || !stats[id]) return;
+
+      const parent = node.parentElement;
+      if (parent.querySelector('.player-stats')) return;
+
+      const s = stats[id];
+      const box = document.createElement('div');
+      box.className = 'player-stats';
+      box.style.cssText =
+        'font-size:12px;opacity:.85;margin-top:6px;line-height:1.8;direction:ltr;text-align:right';
+
+      box.textContent =
+        'PTS ' + (s.PTS ?? '-') +
+        ' | REB ' + (s.REB ?? '-') +
+        ' | AST ' + (s.AST ?? '-') +
+        ' | STL ' + (s.STL ?? '-') +
+        ' | BLK ' + (s.BLK ?? '-') +
+        ' | MIN ' + (s.MIN ?? '-');
+
+      parent.appendChild(box);
+    });
+  }
+
+  async function loadStats() {
+    try {
+      const r = await fetch('/api/injuries');
+      const data = await r.json();
+      const raw = data.raw || data;
+
+      (raw.injuries || []).forEach(t => {
+        (t.injuries || []).forEach(i => {
+          const a = i.athlete || {};
+          const link = (a.links || []).find(l =>
+            /\/id\/\d+/.test(l.href || '')
+          );
+
+          const id = String(
+            a.id ||
+            link?.href.match(/\/id\/(\d+)/)?.[1] ||
+            ''
+          );
+
+          if (id) {
+            ids.set(normalize(a.displayName), id);
+            ids.set(normalize(a.shortName), id);
+          }
+        });
+      });
+
+      const response = await fetch('/api/player-stats');
+      if (!response.ok) return;
+      stats = await response.json();
+
+      list.querySelectorAll('.player-stats')
+        .forEach(el => el.remove());
+
+      renderStats();
+    } catch (e) {
+      console.error('Stats error:', e);
+    }
+  }
+
+  new MutationObserver(renderStats).observe(list, {
+    childList: true,
+    subtree: true
+  });
+
+  loadStats();
+  setInterval(loadStats, 120000);
+})();
+</script></body>
 </html>
