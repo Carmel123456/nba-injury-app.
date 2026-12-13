@@ -502,6 +502,40 @@ body{font-size:16px} .wrap{padding:10px 12px calc(146px + env(safe-area-inset-bo
 </style>
 <style>
 .home4{color:#e9f3ff;background:#0b1424;border-radius:22px;padding:clamp(12px,3vw,28px);display:grid;gap:18px}.home4 h2{margin:0;font-size:clamp(19px,3vw,26px)}.home4-hero{padding:clamp(20px,5vw,48px);border-radius:20px;background:radial-gradient(ellipse at top left,#155e75,transparent 65%),linear-gradient(135deg,#162b49,#10192b);border:1px solid #35536b}.home4-hero small{color:#60ead0;letter-spacing:2px}.home4-hero h2{font-size:clamp(26px,5vw,48px);margin:12px 0}.home4-hero p{color:#b8c9df;margin:0}.home4-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}.home4 button{color:#e9f3ff;background:#17263b;border:1px solid #344a63;border-radius:14px;min-height:48px;padding:12px;font:inherit;cursor:pointer}.home4-heading button{color:#60ead0}.home4-games{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px}.home4-game{text-align:start;display:grid;gap:12px}.home4-game small{color:#a9c6d9}.home4-team{display:flex;align-items:center;gap:10px}.home4-team img{width:38px;height:38px;object-fit:contain}.home4-team strong{flex:1}.home4-team b{font-size:24px;font-variant-numeric:tabular-nums}.home4-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.home4-links button{display:grid;gap:10px;justify-items:center;padding:20px 8px}.home4-links span{font-size:28px;color:#60ead0}.home4 button:focus-visible{outline:3px solid #60ead0;outline-offset:2px}@media(max-width:600px){.home4{padding:12px;gap:16px;border-radius:16px}.home4-links{grid-template-columns:repeat(2,minmax(0,1fr))}.home4-game{padding:16px!important}.home4-team strong{font-size:15px}.home4-hero{padding:22px 16px}}
+</style><style>
+/* Arena 4.1 — coordinated themes */
+:root{--bg:#edf2f6;--surface:#fff;--ink:#142b49;--muted:#52677e;--line:#d5e0e8;--blue:#087f75;--soft:#e5f2f1;--raised:#f4f8fa}
+:root[data-theme="dark"]{--bg:#090f1c;--surface:#142237;--ink:#edf4ff;--muted:#a4b4cb;--line:#34465d;--blue:#54e4d2;--soft:#20364a;--raised:#101827}
+:root:not([data-theme="dark"]) #center-dialog{--bg:#edf2f6;--surface:#fff;--ink:#142b49;--muted:#52677e;--line:#d5e0e8;--blue:#087f75;color-scheme:light;background:radial-gradient(ellipse at top,#dcece9,transparent 55%),#edf2f6;scrollbar-color:#a6b9c7 #edf2f6}
+:root:not([data-theme="dark"]) #center-dialog .center-head{background:#f7fafc;border-color:var(--line);color:var(--ink)}
+:root:not([data-theme="dark"]) #center-dialog .gc-scoreboard{background:linear-gradient(115deg,#dcece9,#fff 45%,#fff 55%,#e1e9f4);border-color:var(--line);box-shadow:0 12px 32px #142b4910}
+:root:not([data-theme="dark"]) #center-dialog .gc-team b{text-shadow:none}
+:root:not([data-theme="dark"]) #center-dialog .gc-team img{filter:drop-shadow(0 4px 8px #142b4920)}
+:root:not([data-theme="dark"]) #center-dialog .gc-status{background:#e5f2f1;color:#075f58;border-color:#b9d9d4}
+:root:not([data-theme="dark"]) #center-dialog :is(.btn,.center-tabs,.gc-team-heading,.tile,.arena-leader,.league-card,select){background:var(--surface);color:var(--ink);border-color:var(--line)}
+:root:not([data-theme="dark"]) #center-dialog :is(.center-head h2:before,.gc-points,.tile b,.arena-leader b){color:var(--blue)}
+:root:not([data-theme="dark"]) #center-dialog .center-tabs button{color:var(--muted)}
+:root:not([data-theme="dark"]) #center-dialog .center-tabs button.active{background:#087f75;color:white;border-color:#087f75;box-shadow:none}
+:root:not([data-theme="dark"]) #center-dialog :is(.center-table,.center-table button,.arena-leader button,.league-team){color:var(--ink)}
+:root:not([data-theme="dark"]) #center-dialog :is(.center-table th,.league-table th){background:#e3edf2;color:#304c65;border-color:var(--line)}
+:root:not([data-theme="dark"]) #center-dialog :is(.center-table td,.league-table td){background:#fff;border-color:var(--line)}
+:root:not([data-theme="dark"]) #center-dialog :is(.center-table,.league-table) tr:nth-child(even) td{background:#f4f8fa}
+:root:not([data-theme="dark"]) #center-dialog :is(.center-table,.league-table) tr:hover td{background:#e5f2f1}
+:root:not([data-theme="dark"]) #center-dialog :is(.gc-player-photo,.league-rank){background:#e3edf2;color:var(--ink)}
+:root:not([data-theme="dark"]) #center-dialog :is(.arena-leader small,.league-intro p,.league-card small){color:var(--muted)}
+:root:not([data-theme="dark"]) #center-dialog .league-hub .playoff{background:#d9f2e9;color:#08634e}
+:root:not([data-theme="dark"]) #center-dialog .league-hub .playin{background:#fff0ce;color:#795400}
+:root:not([data-theme="dark"]) #center-dialog .arena-momentum{background:#e3edf2}
+:root:not([data-theme="dark"]) #center-dialog .arena-momentum text{fill:#304c65}
+.home4{background:transparent;color:var(--ink);padding:clamp(8px,2vw,24px)}
+.home4-hero{background:linear-gradient(125deg,#dcece9,#f8fbfc 60%,#e1e9f4);border-color:var(--line);color:var(--ink)}
+.home4-hero small,.home4-heading button,.home4-links span{color:var(--blue)}
+.home4-hero p,.home4-game small{color:var(--muted)}
+.home4 button{background:var(--surface);color:var(--ink);border-color:var(--line);box-shadow:0 4px 16px #142b4908}
+.home4 button:hover{border-color:var(--blue)}
+:root[data-theme="dark"] .home4-hero{background:radial-gradient(ellipse at top left,#155e75,transparent 65%),linear-gradient(135deg,#162b49,#10192b)}
+@media(max-width:700px){.home4{padding:4px;gap:20px}.home4-hero{padding:24px 18px}.home4-links button{min-height:100px}.home4-game{gap:14px}.home4-team strong{min-width:0;overflow-wrap:anywhere}.home4-heading button{min-height:44px}.home4-heading h2{font-size:20px}}
+
 </style></head>
 
 <body>
