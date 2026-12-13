@@ -92,7 +92,7 @@ function normalize(j) {
         team: t.displayName || '',
         name: a.displayName || a.fullName || '—',
         detail: [i.details?.type, i.details?.location].filter(Boolean).join(' · '),
-        status: i.status || (i.type && i.type.description) || '', back: i.details?.returnDate || '', comment: i.shortComment || i.longComment || ''
+        status: i.status || (i.type && i.type.description) || '', back: i.details?.returnDate || '', comment: i.longComment || i.shortComment || ''
       });
     }
   }
@@ -149,15 +149,18 @@ let prev = null;
 const snap = readJson(SNAP_FILE, null);
 if (snap && Array.isArray(snap.list)) prev = new Map(snap.list.map((p) => [keyOf(p), p]));
 
+const missingOnce = new Set();
 async function poll() {
   try {
-    const r = await fetch(ESPN, { headers: { 'user-agent': 'nba-injury-app' } });
+    const r = await fetch(ESPN, { headers: { 'user-agent': 'nba-injury-app' }, signal: AbortSignal.timeout(20000) });
     if (!r.ok) throw new Error('http ' + r.status);
     const raw = await r.json();
     const list = normalize(raw);
     if (!list.length) throw new Error('empty report');
     const now = new Map(list.map((p) => [keyOf(p), p]));
     if (prev) {
+      for (const k of now.keys()) missingOnce.delete(k);
+      for (const [k, old] of prev) { if (!now.has(k)) { if (!missingOnce.has(k)) { missingOnce.add(k); now.set(k,old); } else missingOnce.delete(k); } }
       const ev = diff(prev, now);
       if (ev.length) { console.log(ev.length + ' changes'); try { await notifyAll(ev); } catch (e) { console.error('notification delivery:', e.message); } }
     }
@@ -707,6 +710,7 @@ setInterval(
 
 let injuryHistoryBusy = false;
 
+const historyMissing = new Map();
 async function recordInjuryHistory() {
   if (injuryHistoryBusy || !cache?.raw) return;
 
@@ -750,6 +754,7 @@ async function recordInjuryHistory() {
     }
 
     const events = [];
+    for (const id of current.keys()) historyMissing.delete(id);
 
     for (const [id, p] of current) {
       const old = previous.get(id);
@@ -787,6 +792,9 @@ async function recordInjuryHistory() {
         !current.has(id) &&
         old.event_type !== 'removed'
       ) {
+        const first = historyMissing.get(id);
+        if (first == null) { historyMissing.set(id,cache.t); continue; }
+        if (first === cache.t) continue;
         events.push({
           player_id: old.player_id,
           player_name: old.player_name,
