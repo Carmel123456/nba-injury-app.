@@ -231,7 +231,15 @@ app.get('/api/player-stats', async (req, res) => {
 
   const ids = [...new Set(
     (cache.raw.injuries || []).flatMap(t =>
-      (t.injuries || []).map(i => String(i.athlete?.id || ''))
+     
+(t.injuries || []).map(i => {
+  const a = i.athlete || {};
+  const link = (a.links || []).find(l =>
+    /\/id\/\d+/.test(l.href || '')
+  );
+  return String(a.id || link?.href.match(/\/id\/(\d+)/)?.[1] || '');
+})
+
     )
   )].filter(id => /^\d+$/.test(id));
 
