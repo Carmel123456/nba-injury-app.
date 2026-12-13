@@ -945,7 +945,7 @@ app.get('/api/boxscore/:id',async(req,res)=>{
     const box=j.boxscore||{};
     const players=(box.players||[]).map(t=>({team:t.team,groups:(t.statistics||[]).map(g=>({labels:g.labels||[],names:g.names||[],players:(g.athletes||[]).map(p=>({athlete:p.athlete,starter:p.starter,didNotPlay:p.didNotPlay,reason:p.reason||'',stats:p.didNotPlay?null:enrichBox(g.labels||[],p.stats||[])})),totals:enrichBox(g.labels||[],g.totals||[])}))}));
     res.set('Cache-Control','no-store');
-    res.json({id,header:j.header||null,teams:box.teams||[],players,leaders:j.leaders||[],plays:j.plays||[],gameInfo:j.gameInfo||null,videos:(j.videos||[]).map(v=>({title:v.headline||'',url:v.links?.web?.href||v.links?.source?.href||''})).filter(v=>/^https:\/\/(www\.)?espn\.com\//i.test(v.url)),source:'ESPN'});
+    res.json({id,header:j.header||null,teams:box.teams||[],players,leaders:j.leaders||[],plays:j.plays||[],gameInfo:j.gameInfo||null,videos:(j.videos||[]).map(v=>video54(v)).filter(Boolean),source:'ESPN'});
   }catch(e){console.error('Boxscore:',e.message);res.status(503).json({error:'Boxscore unavailable'});}
 });
 app.get('/api/player-profile/:id',async(req,res)=>{
@@ -1003,9 +1003,18 @@ app.get('/api/arena/news-he',async(req,res)=>{try{const rows=await translationDB
 let leaders52=null;
 app.get('/api/arena/leaders',async(req,res)=>{if(leaders52&&Date.now()-leaders52.time<600000)return res.json(leaders52.data);try{const now=new Date(),year=now.getUTCFullYear()-(now.getUTCMonth()<9?1:0),season=year+'-'+String(year+1).slice(-2);const categories=[];await Promise.all([['נקודות','PTS'],['ריבאונדים','REB'],['אסיסטים','AST'],['חטיפות','STL'],['חסימות','BLK']].map(async ([name,key])=>{try{const q=new URLSearchParams({LeagueID:'00',PerMode:'PerGame',Scope:'S',Season:season,SeasonType:'Regular Season',StatCategory:key,ActiveFlag:''});const d=await json52('https://stats.nba.com/stats/leagueleaders?'+q,{headers:{'User-Agent':'Mozilla/5.0','Referer':'https://www.nba.com/','Origin':'https://www.nba.com','Accept':'application/json'}});const r=d.resultSet||d.resultSets?.[0];const idx=k=>r.headers.indexOf(k);const players=r.rowSet.slice(0,50).map(x=>({id:'',name:x[idx('PLAYER')],team:x[idx('TEAM')],value:x[idx(key)]})).filter(x=>x.name&&Number.isFinite(x.value));if(players.length)categories.push({name,players});}catch(e){console.error('Leaders52',key,e.message);}}));if(!categories.length)throw Error('No categories');const data={categories,source:'NBA Stats',partial:categories.length<5};leaders52={time:Date.now(),data};res.json(data);}catch(e){if(leaders52)return res.json({...leaders52.data,stale:true});res.status(503).json({error:'Leaders unavailable'});}});
 
-/* 5.3 video directory: source links only, no rehosting */
+/* 5.4: normalize ESPN clips, including nested video objects */
+function video54(v, parent={}) {
+ const urls=[v.links?.web?.href,v.links?.mobile?.href,parent.links?.web?.href,v.url];
+ const clip=urls.find(u=>typeof u==='string'&&/^https:\/\/(?:www\.)?espn\.com\/video\/clip\//i.test(u));
+ const id=String(clip?.match(/(?:_\/id\/|[?&]id=)(\d+)/)?.[1]||v.id||'');
+ if(!/^\d{5,12}$/.test(id))return null;
+ const source=v.links?.source||{};
+ const media=[source.HD?.href,source.mezzanine?.href,source.href,source.hd?.href,source.sd?.href].find(u=>{try{const x=new URL(u);return x.protocol==='https:'&&/(^|\.)(espn\.com|espncdn\.com|espn\.net|akamaized\.net|akamaihd\.net)$/.test(x.hostname)&&/\.mp4$/i.test(x.pathname);}catch{return false;}})||null;
+ return {id,title:v.headline||v.title||parent.headline||'',published:v.published||parent.published||'',image:v.thumbnail||parent.images?.[0]?.url||null,media,embed:'https://www.espn.com/core/video/iframe?id='+id};
+}
 app.get('/api/arena/highlights',async(req,res)=>{try{
  const d=await centerFetch('news52:espn',arenaBase+'news?limit=30',120000);
- const videos=(d.articles||[]).filter(x=>/^https:\/\/(www\.)?espn\.com\/video\/clip\//i.test(x.links?.web?.href||'')).map(x=>({url:x.links.web.href.split('?')[0],title:x.headline||'',published:x.published||'',image:(x.images||[])[0]?.url||null}));
- res.json({videos,source:'ESPN'});
-}catch(e){res.status(503).json({error:'Highlights unavailable'});}});
+ const map=new Map();for(const x of d.articles||[]){for(const v of [...(Array.isArray(x.video)?x.video:x.video?[x.video]:[]),...(Array.isArray(x.videos)?x.videos:[]),...(/^https:\/\/(?:www\.)?espn\.com\/video\/clip\//i.test(x.links?.web?.href||'')?[x]:[])]){const n=video54(v,x);if(n&&(!map.has(n.id)||n.media))map.set(n.id,n);}}
+ res.json({videos:[...map.values()],source:'ESPN'});
+}catch(e){console.error('Highlights54:',e.message);res.status(503).json({error:'Highlights unavailable'});}});
