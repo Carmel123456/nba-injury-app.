@@ -687,3 +687,152 @@ setInterval(
   refreshHebrewTranslations,
   120000
 );
+
+/* ---------- Injury history ---------- */
+
+let injuryHistoryBusy = false;
+
+async function recordInjuryHistory() {
+  if (injuryHistoryBusy || !cache?.raw) return;
+
+  injuryHistoryBusy = true;
+
+  try {
+    const list = normalize(cache.raw);
+    if (!list.length) return;
+
+    const current = new Map();
+
+    for (const p of list) {
+      current.set(String(p.id), {
+        player_id: String(p.id),
+        player_name: p.name,
+        team: p.team,
+        injury_type: p.detail || '',
+        status: p.status || '',
+        medical_update: p.comment || '',
+        expected_return: p.back || ''
+      });
+    }
+
+    const previous = new Map();
+    let offset = 0;
+
+    while (true) {
+      const rows = await translationDB(
+        'injury_history?select=*&order=id.desc' +
+        '&limit=1000&offset=' + offset
+      );
+
+      for (const row of rows) {
+        if (!previous.has(row.player_id)) {
+          previous.set(row.player_id, row);
+        }
+      }
+
+      if (rows.length < 1000) break;
+      offset += 1000;
+    }
+
+    const events = [];
+
+    for (const [id, p] of current) {
+      const old = previous.get(id);
+      let type = null;
+
+      if (!old || old.event_type === 'removed') {
+        type = 'new';
+      } else if (old.status !== p.status) {
+        type = 'status_changed';
+      } else if (
+        old.injury_type !== p.injury_type ||
+        old.team !== p.team
+      ) {
+        type = 'injury_changed';
+      } else if (
+        old.expected_return !== p.expected_return
+      ) {
+        type = 'return_date_changed';
+      } else if (
+        old.medical_update !== p.medical_update
+      ) {
+        type = 'medical_update';
+      }
+
+      if (type) {
+        events.push({
+          ...p,
+          event_type: type
+        });
+      }
+    }
+
+    for (const [id, old] of previous) {
+      if (
+        !current.has(id) &&
+        old.event_type !== 'removed'
+      ) {
+        events.push({
+          player_id: old.player_id,
+          player_name: old.player_name,
+          team: old.team,
+          injury_type: old.injury_type,
+          status: old.status,
+          medical_update: old.medical_update,
+          expected_return: old.expected_return,
+          event_type: 'removed'
+        });
+      }
+    }
+
+    if (events.length) {
+      await translationDB(
+        'injury_history',
+        'POST',
+        events
+      );
+
+      console.log(
+        'Injury history: saved ' +
+        events.length + ' events'
+      );
+    }
+
+  } catch (error) {
+    console.error(
+      'Injury history error:',
+      error.message
+    );
+  } finally {
+    injuryHistoryBusy = false;
+  }
+}
+
+app.get('/api/injury-history/:id', async (req, res) => {
+  const id = req.params.id;
+
+  if (!/^\d{1,20}$/.test(id)) {
+    return res.status(400).json({
+      error: 'Invalid player ID'
+    });
+  }
+
+  try {
+    const rows = await translationDB(
+      'injury_history?player_id=eq.' +
+      encodeURIComponent(id) +
+      '&order=id.desc&limit=200'
+    );
+
+    res.set('Cache-Control', 'no-store');
+    res.json(rows);
+
+  } catch (error) {
+    res.status(503).json({
+      error: 'History unavailable'
+    });
+  }
+});
+
+setTimeout(recordInjuryHistory, 10000);
+setInterval(recordInjuryHistory, 120000);
