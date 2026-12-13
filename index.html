@@ -447,6 +447,12 @@ footer {
     padding:10px;
   }
 }
+
+#injury-dialog {width:min(720px,94vw);max-height:85dvh;overflow:auto;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:20px;}
+#injury-dialog::backdrop {background:#0009;}
+.injury-dialog-head {display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.injury-event {border-inline-start:3px solid var(--blue);padding:12px;margin:12px 0;background:var(--bg);border-radius:10px;overflow-wrap:anywhere;}
+
 </style>
 </head>
 
@@ -488,6 +494,11 @@ footer {
 
 <div id="history"></div>
 <main id="list"></main>
+<dialog id="injury-dialog" aria-labelledby="injury-dialog-title">
+<div class="injury-dialog-head"><h2 id="injury-dialog-title"></h2><button class="btn" id="injury-dialog-close"></button></div>
+<div id="injury-dialog-content" aria-live="polite"></div>
+</dialog>
+
 <footer id="footer"></footer>
 
 </div>
@@ -1332,6 +1343,7 @@ function playerHTML(p){
         '<p class="medical" dir="auto">'+esc(translatedComment(p))+'</p>'
       : '')+
 
+    (/^\d+$/.test(p.athleteId) ? '<button class="btn" data-injury-history="'+esc(p.athleteId)+'">'+esc(historyLabels[lang].title)+'</button>' : '')+
     '</article>';
 }
 
@@ -1946,6 +1958,57 @@ document.addEventListener('visibilitychange',function(){
       loadStats();
     }
   }
+});
+
+
+let injuryHistoryRequest=0;
+const historyLabels={
+ he:{title:'היסטוריית פציעות',close:'סגור',empty:'אין תיעוד זמין לשחקן.',error:'לא ניתן לטעון את ההיסטוריה. נסה שוב.',first:'תחילת התיעוד הזמין',duration:'ימים מאז תחילת התיעוד הנוכחי',note:'התיעוד אינו בהכרח תאריך הפציעה או מספר ימי ההיעדרות בפועל. הסרה מהדוח אינה אישור להחלמה.',new:'נוסף לדוח',removed:'הוסר מהדוח',status_changed:'שינוי סטטוס',injury_changed:'שינוי בפרטי הפציעה',return_date_changed:'שינוי בתאריך החזרה',medical_update:'עדכון רפואי',untranslated:'תרגום העדכון ההיסטורי אינו זמין'},
+ en:{title:'Injury history',close:'Close',empty:'No records available.',error:'Unable to load history. Please retry.',first:'Earliest available record',duration:'Days since current report was first recorded',note:'Records do not establish the actual injury date or days missed. Removal does not confirm recovery.',new:'Added to report',removed:'Removed from report',status_changed:'Status changed',injury_changed:'Injury details changed',return_date_changed:'Return date changed',medical_update:'Medical update',untranslated:'Historical translation unavailable'}
+};
+async function openInjuryHistory(id){
+ const p=players.find(x=>x.athleteId===id);
+ if(!p)return;
+ const labels=historyLabels[lang], dialog=$('injury-dialog'), content=$('injury-dialog-content');
+ const request=++injuryHistoryRequest;
+ $('injury-dialog-title').textContent=labels.title+' — '+translatedName(p.name,id);
+ $('injury-dialog-close').textContent=labels.close;
+ content.textContent=t('loading');
+ if(!dialog.open)dialog.showModal();
+ try{
+  const response=await fetch('/api/injury-history/'+encodeURIComponent(id),{cache:'no-store'});
+  if(!response.ok)throw new Error('HTTP '+response.status);
+  const rows=await response.json();
+  if(!Array.isArray(rows))throw new Error('Invalid history');
+  if(request!==injuryHistoryRequest||!dialog.open)return;
+  if(!rows.length){content.textContent=labels.empty;return;}
+  const fmt=v=>new Date(v).toLocaleString(lang==='he'?'he-IL':'en-US',{timeZone:'Asia/Jerusalem',dateStyle:'medium',timeStyle:'short'});
+  const oldest=rows[rows.length-1];
+  const start=rows.find(r=>r.event_type==='new'||r.event_type==='removed');
+  let output='<p class="muted">'+esc(labels.note)+'</p><p>'+esc(labels.first)+': '+esc(fmt(oldest.recorded_at))+'</p>';
+  if(start?.event_type==='new'&&rows[0].event_type!=='removed'){
+   const days=Math.max(0,Math.floor((Date.now()-new Date(start.recorded_at).getTime())/86400000));
+   output+='<p>'+esc(labels.duration)+': <b>'+days+'</b></p>';
+  }
+  const tr=hebrewTranslations[id];
+  for(const r of rows){
+   const detail=lang==='he'?(tr?.sourceDetail===r.injury_type&&tr.detail?tr.detail:injuryText(r.injury_type)):r.injury_type;
+   const comment=lang==='he'?(tr?.sourceComment===r.medical_update&&tr.comment?tr.comment:labels.untranslated):r.medical_update;
+   output+='<section class="injury-event"><strong>'+esc(labels[r.event_type]||t('other'))+'</strong><div class="muted">'+esc(fmt(r.recorded_at))+'</div><div>'+esc(teamName(r.team))+'</div>';
+   if(r.event_type!=='removed')output+='<div>'+esc(t(statusKey(r.status)))+'</div>';
+   if(r.injury_type)output+='<div>'+esc(t('injury'))+': '+esc(detail)+'</div>';
+   output+='<div>'+esc(t('return'))+': '+esc(returnInfo(r.expected_return).date)+'</div>';
+   if(r.medical_update)output+='<p class="medical" dir="auto">'+esc(comment)+'</p>';
+   output+='</section>';
+  }
+  content.innerHTML=output;
+ }catch(error){if(request===injuryHistoryRequest&&dialog.open)content.textContent=labels.error;}
+}
+$('injury-dialog-close').addEventListener('click',()=>$('injury-dialog').close());
+$('injury-dialog').addEventListener('close',()=>{injuryHistoryRequest++;});
+document.addEventListener('click',e=>{
+ const button=e.target.closest('[data-injury-history]');
+ if(button)openInjuryHistory(button.dataset.injuryHistory);
 });
 
 render(true);
