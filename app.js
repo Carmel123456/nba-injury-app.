@@ -309,5 +309,167 @@ app.get('/api/player-stats', async (req, res) => {
   }));
 
   res.set('Cache-Control', 'no-store');
+  /* ---------- Automatic post-game stats refresh ---------- */
+
+const SCOREBOARD_URL =
+  'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard';
+
+const completedGames = new Set();
+const pendingStatsRefresh = new Map();
+
+let scoreboardInitialized = false;
+let scoreboardBusy = false;
+
+function nbaDate(offset = 0) {
+  const date = new Date(Date.now() + offset * 86400000);
+
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(date);
+
+  const get = type =>
+    parts.find(p => p.type === type).value;
+
+  return get('year') + get('month') + get('day');
+}
+
+function invalidateTeamStats(teamNames) {
+  if (!cache || !cache.raw) return;
+
+  const names = new Set(
+    teamNames.map(name => name.toLowerCase())
+  );
+
+  for (const team of cache.raw.injuries || []) {
+    if (!names.has(
+      String(team.displayName || '').toLowerCase()
+    )) continue;
+
+    for (const injury of team.injuries || []) {
+      const athlete = injury.athlete || {};
+
+      const link = (athlete.links || []).find(l =>
+        /\/id\/\d+/.test(l.href || '')
+      );
+
+      const id = String(
+        athlete.id ||
+        link?.href.match(/\/id\/(\d+)/)?.[1] ||
+        ''
+      );
+
+      if (id) {
+        const old = playerStatsCache.get(id);
+
+        if (old) {
+          playerStatsCache.set(id, {
+            ...old,
+            time: 0
+          });
+        }
+      }
+    }
+  }
+}
+
+async function checkCompletedGames() {
+  if (scoreboardBusy) return;
+
+  scoreboardBusy = true;
+
+  try {
+    const dates = nbaDate(-1) + '-' + nbaDate();
+
+    const response = await fetch(
+      SCOREBOARD_URL + '?dates=' + dates,
+      {
+        signal: AbortSignal.timeout(15000)
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error('Scoreboard HTTP ' + response.status);
+    }
+
+    const data = await response.json();
+
+    for (const game of data.events || []) {
+      const competition = game.competitions?.[0];
+
+      const status =
+        competition?.status?.type ||
+        game.status?.type;
+
+      if (!status?.completed) continue;
+
+      const gameId = String(game.id);
+
+      if (completedGames.has(gameId)) continue;
+
+      completedGames.add(gameId);
+
+      if (!scoreboardInitialized) continue;
+
+      const teams = (competition?.competitors || [])
+        .map(c => c.team?.displayName)
+        .filter(Boolean);
+
+      console.log(
+        'NBA game completed:',
+        teams.join(' vs ')
+      );
+
+      invalidateTeamStats(teams);
+
+      pendingStatsRefresh.set(gameId, {
+        teams,
+        times: [
+          Date.now() + 120000,
+          Date.now() + 300000,
+          Date.now() + 600000,
+          Date.now() + 1800000
+        ]
+      });
+    }
+
+    scoreboardInitialized = true;
+
+    for (const [id, job] of pendingStatsRefresh) {
+      const due = job.times.filter(t => t <= Date.now());
+
+      if (due.length) {
+        invalidateTeamStats(job.teams);
+
+        job.times = job.times.filter(
+          t => t > Date.now()
+        );
+
+        console.log(
+          'Post-game stats refresh:',
+          job.teams.join(', ')
+        );
+      }
+
+      if (!job.times.length) {
+        pendingStatsRefresh.delete(id);
+      }
+    }
+
+  } catch (error) {
+    console.error(
+      'Scoreboard check failed:',
+      error.message
+    );
+  } finally {
+    scoreboardBusy = false;
+  }
+}
+
+checkCompletedGames();
+
+setInterval(checkCompletedGames, 60 * 1000);
   res.json(result);
 });
