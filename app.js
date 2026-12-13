@@ -948,3 +948,9 @@ app.get('/api/player-profile/:id',async(req,res)=>{
     res.json({id,athlete:j.athlete||null,statistics:{...s,splits},gameLog:j.gameLog||null,source:'ESPN'});
   }catch(e){console.error('Player profile:',e.message);res.status(503).json({error:'Player profile unavailable'});}
 });
+
+/* Arena 2: league and team data */
+const arenaBase='https://site.api.espn.com/apis/site/v2/sports/basketball/nba/';
+app.get('/api/arena/standings',async(req,res)=>{try{res.json(await centerFetch('arena:standings','https://site.api.espn.com/apis/v2/sports/basketball/nba/standings',300000));}catch(e){res.status(503).json({error:'Standings unavailable'});}});
+app.get('/api/arena/teams',async(req,res)=>{try{res.json(await centerFetch('arena:teams',arenaBase+'teams?limit=40',3600000));}catch(e){res.status(503).json({error:'Teams unavailable'});}});
+app.get('/api/arena/team/:id',async(req,res)=>{const id=req.params.id;if(!/^\d{1,3}$/.test(id))return res.sendStatus(400);const paths=['teams/'+id,'teams/'+id+'/roster','teams/'+id+'/schedule','teams/'+id+'/statistics'];const out=await Promise.allSettled(paths.map((p,i)=>centerFetch('arena:'+p,arenaBase+p,i===1?3600000:300000)));res.json(Object.fromEntries(['team','roster','schedule','statistics'].map((k,i)=>[k,out[i].status==='fulfilled'?out[i].value:null])));});
