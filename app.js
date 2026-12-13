@@ -91,7 +91,7 @@ function normalize(j) {
         id: String(a.id || (a.links || []).find(l => /\/id\/\d+/.test(l.href || ''))?.href.match(/\/id\/(\d+)/)?.[1] || i.id || a.displayName),
         team: t.displayName || '',
         name: a.displayName || a.fullName || '—',
-        status: i.status || (i.type && i.type.description) || ''
+        status: i.status || (i.type && i.type.description) || '', back: i.details?.returnDate || '', comment: i.shortComment || i.longComment || ''
       });
     }
   }
@@ -103,13 +103,15 @@ function diff(prev, now) {
   for (const [k, p] of now) {
     const o = prev.get(k);
     if (!o) ev.push({ t: 'new', p });
-    else if (o.status !== p.status) ev.push({ t: 'chg', p, from: o });
+    else { if (o.status !== p.status) ev.push({ t: 'chg', p, from: o }); if (o.back !== undefined && o.back !== p.back) ev.push({t:'date',p,from:o}); if (o.comment !== undefined && o.comment !== p.comment) ev.push({t:'medical',p,from:o}); }
   }
   for (const [k, o] of prev) if (!now.has(k)) ev.push({ t: 'rem', p: o });
   return ev;
 }
 
 function eventText(e) {
+  if (e.t === 'date') return `${e.p.name}: תאריך חזרה משוער השתנה ל־${e.p.back || 'לא ידוע'}`;
+  if (e.t === 'medical') return `${e.p.name}: עדכון רפואי חדש`;
   if (e.t === 'new') return `${e.p.name} נוסף לדוח: ${label(e.p.status)}`;
   if (e.t === 'rem') return `${e.p.name} הוסר מהדוח`;
   return `${e.p.name} עבר מ־${label(e.from.status)} ל־${label(e.p.status)}`;
@@ -168,7 +170,7 @@ async function poll() {
 
 /* ---------- web ---------- */
 const app = express();
-app.use(express.json({ limit: '10kb' }));
+app.use(express.json({ limit: '32kb' }));
 
 app.get('/api/injuries', (req, res) => {
   if (!cache) return res.status(503).json({ error: 'report not loaded yet' });
@@ -176,20 +178,36 @@ app.get('/api/injuries', (req, res) => {
   res.json(cache.raw);
 });
 app.get('/api/vapid-public-key', (req, res) => res.json({ key: vapid.publicKey }));
-app.post('/api/subscribe', async (req, res) => {
-  const s = req.body;
+function preferenceRow(p) {
+  if (!p || !['all','favorites','none'].includes(p.mode)) throw new Error('bad preferences');
+  const clean = (a, allowed, max) => {
+    if (!Array.isArray(a) || a.length > max || a.some(x => typeof x !== 'string' || !allowed(x))) throw new Error('bad choices');
+    return [...new Set(a)];
+  };
+  const teams = clean(p.teams, x => Object.hasOwn(TEAMS,x),30);
+  const players = clean(p.players, x => /^\d{1,20}$/.test(x),500);
+  const events = clean(p.events, x => ['new','chg','rem','date','medical'].includes(x),5);
+  if (p.mode !== 'none' && (!events.length || (p.mode === 'favorites' && !teams.length && !players.length))) throw new Error('choose preferences');
+  return {enabled:p.mode !== 'none',notification_mode:p.mode,favorite_teams:teams,favorite_players:players,event_types:events,frequency:'instant',quiet_hours_enabled:false,updated_at:new Date().toISOString()};
+}
+const ownedQuery = s => endpointQuery(s.endpoint) + '&keys=eq.' + encodeURIComponent(JSON.stringify({p256dh:s.keys.p256dh,auth:s.keys.auth}));
+app.post('/api/subscribe', async (req,res) => {
+  const s=req.body;
   if (!validSubscription(s)) return res.status(400).json({error:'bad subscription'});
+  let prefs;
+  try { prefs=preferenceRow(s.preferences); } catch { return res.status(400).json({error:'choose preferences'}); }
   try {
-    await db('', 'POST', {endpoint:s.endpoint, keys:s.keys, enabled:true, notification_mode:'all', event_types:['new','chg','rem'], updated_at:new Date().toISOString()}, 'resolution=ignore-duplicates,return=minimal');
-    await db(endpointQuery(s.endpoint) + '&keys=eq.' + encodeURIComponent(JSON.stringify(s.keys)), 'PATCH', {enabled:true,updated_at:new Date().toISOString()});
+    await db('', 'POST', {endpoint:s.endpoint,keys:{p256dh:s.keys.p256dh,auth:s.keys.auth},...prefs}, 'resolution=ignore-duplicates,return=minimal');
+    const rows=await db(ownedQuery(s),'PATCH',prefs,'return=representation');
+    if (!rows?.length) return res.status(403).json({error:'subscription mismatch'});
     res.json({ok:true});
-  } catch (e) { console.error('subscribe:', e.message); res.status(503).json({error:'database unavailable'}); }
+  } catch { res.status(503).json({error:'database unavailable'}); }
 });
-app.post('/api/unsubscribe', async (req, res) => {
-  const ep = req.body?.endpoint;
-  if (typeof ep !== 'string' || ep.length > 2048) return res.status(400).json({error:'bad endpoint'});
-  try { await db(endpointQuery(ep), 'DELETE'); res.json({ok:true}); }
-  catch (e) { console.error('unsubscribe:', e.message); res.status(503).json({error:'database unavailable'}); }
+app.post('/api/unsubscribe', async (req,res) => {
+  const s=req.body;
+  if (!validSubscription(s)) return res.status(400).json({error:'bad subscription'});
+  try { await db(ownedQuery(s),'DELETE'); res.json({ok:true}); }
+  catch { res.status(503).json({error:'database unavailable'}); }
 });
 app.get('/api/database-health', async (req,res) => {
   res.set('Cache-Control','no-store');
@@ -202,7 +220,8 @@ app.get('/index.html', sendFile('index.html'));
 app.get('/sw.js', sendFile('sw.js'));
 app.get('/manifest.webmanifest', sendFile('manifest.webmanifest'));
 
-poll().then(() => setInterval(poll, POLL_MS));
+async function pollLoop() { await poll(); setTimeout(pollLoop, POLL_MS); }
+pollLoop();
 app.listen(PORT, () => console.log('Listening on port ' + PORT));
 
 /* ---------- season averages ---------- */
