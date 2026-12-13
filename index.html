@@ -453,6 +453,8 @@ footer {
 .injury-dialog-head {display:flex;align-items:center;justify-content:space-between;gap:12px;}
 .injury-event {border-inline-start:3px solid var(--blue);padding:12px;margin:12px 0;background:var(--bg);border-radius:10px;overflow-wrap:anywhere;}
 
+
+.game-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.game-card{border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0;background:var(--surface)}.game-team{display:flex;align-items:center;gap:10px;margin:8px 0}.game-team strong{flex:1}.game-score{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}.game-injuries{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}.game-injuries ul{padding-inline-start:22px;margin:6px 0}.game-live{color:var(--out);font-weight:700}.game-card details{margin-bottom:0}.game-toolbar button{white-space:normal}
 </style>
 </head>
 
@@ -876,6 +878,7 @@ async function loadTranslations(){
     hebrewTranslations=data;
     renderPlayers();
     renderHistory();
+    if(tab==='games')renderPanel();
     if(tab==='settings'){
       document.querySelectorAll('[data-pref-player]').forEach(el=>{
         const id=el.dataset.prefPlayer;
@@ -1277,8 +1280,7 @@ function renderPanel(force=false){
   }
 
   if(tab==='games'){
-    html='<h2>'+t('games')+'</h2><p>'+
-      t('gamesSoon')+'</p>';
+    html=gamesHTML();
   }
 
   if(tab==='settings'){
@@ -1786,6 +1788,7 @@ function showTab(value){
   $('search').value='';
 
   render(true);
+  if(tab==='games')loadGames();
 }
 
 function tick(){
@@ -1832,7 +1835,7 @@ function render(force=false){
 
   $('filters').hidden=!['home','injuries'].includes(tab);
 
-  $('meta').hidden=tab==='settings';
+  $('meta').hidden=['settings','games'].includes(tab);
 
   tick();
 }
@@ -2010,6 +2013,33 @@ document.addEventListener('click',e=>{
  const button=e.target.closest('[data-injury-history]');
  if(button)openInjuryHistory(button.dataset.injuryHistory);
 });
+
+
+/* ---------- NBA games ---------- */
+const gameWords={he:{zone:'שעון ישראל',live:'בשידור חי',final:'הסתיים',scheduled:'טרם התחיל',quarter:'רבע',ot:'הארכה',home:'בית',away:'חוץ',injuries:'דוח הפציעות הנוכחי',none:'אין שחקנים בדוח הנוכחי',noGames:'אין משחקים בתאריך זה',error:'לא ניתן לטעון משחקים. נסה שוב.',favorite:'מועדף',note:'דוח הפציעות הוא העדכני ביותר הזמין, ולא בהכרח משקף את הסגל במשחק מסוים.',other:'סטטוס לא זמין',postponed:'נדחה',canceled:'בוטל',half:'מחצית'},en:{zone:'Israel time',live:'Live',final:'Final',scheduled:'Scheduled',quarter:'Quarter',ot:'Overtime',home:'Home',away:'Away',injuries:'Current injury report',none:'No players on the current report',noGames:'No games on this date',error:'Unable to load games. Please retry.',favorite:'Favorite',note:'The current injury report does not necessarily reflect availability for a specific game.',other:'Status unavailable',postponed:'Postponed',canceled:'Canceled',half:'Halftime'}};
+const gw=k=>gameWords[lang][k]||k;
+function gameDay(offset=0){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jerusalem',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const n=k=>Number(parts.find(p=>p.type===k).value);return new Date(Date.UTC(n('year'),n('month')-1,n('day')+offset)).toISOString().slice(0,10);}
+let gameDate=gameDay(),gameData=new Map(),gameErrors=new Set(),gamePending=new Set(),gameOpen=new Set();
+let gameFavorites=store.get('gameFavoriteTeams',[]);if(!Array.isArray(gameFavorites))gameFavorites=[];
+function canonicalTeam(name){return name==='Los Angeles Clippers'?'LA Clippers':name;}
+function gameDateLabel(day){return new Intl.DateTimeFormat(lang==='he'?'he-IL':'en-GB',{weekday:'short',day:'numeric',month:'numeric',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));}
+function gameTime(date){return new Intl.DateTimeFormat(lang==='he'?'he-IL':'en-GB',{timeZone:'Asia/Jerusalem',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(date));}
+function gameStatus(g){if(/POSTPONED|SUSPENDED|DELAYED/.test(g.status))return gw('postponed');if(/CANCEL/.test(g.status))return gw('canceled');if(g.completed)return gw('final');if(g.state==='in'){if(/HALFTIME/.test(g.status))return gw('half');return gw('live')+' · '+(g.period>4?gw('ot')+' '+(g.period-4):gw('quarter')+' '+g.period)+' · '+(g.clock||'');}return g.state==='pre'?gw('scheduled'):gw('other');}
+function gamesHTML(){const days=Array.from({length:7},(_,i)=>gameDay(i));if(!days.includes(gameDate))gameDate=days[0];const data=gameData.get(gameDate);let html='<h2>'+esc(t('games'))+'</h2><p class="muted">'+esc(gw('zone'))+'</p><div class="game-toolbar">'+days.map(d=>'<button class="chip '+(d===gameDate?'active':'')+'" data-game-date="'+d+'">'+esc((d===days[0]?t('today')+' · ':'')+gameDateLabel(d))+'</button>').join('')+'<button class="btn" data-game-refresh>'+esc(t('refresh'))+'</button></div>';
+if(gameErrors.has(gameDate))html+='<p class="notice error">'+esc(gw('error'))+'</p>';
+if(!data)return html+(gameErrors.has(gameDate)?'':'<p class="empty">'+esc(t('loading'))+'</p>');
+if(!data.length)return html+'<p class="empty">'+esc(gw('noGames'))+'</p>';
+html+='<p class="muted">'+esc(gw('note'))+'</p>';
+for(const g of data){const teams=(g.teams||[]).slice().sort((a,b)=>Number(a.side==='home')-Number(b.side==='home'));html+='<article class="game-card"><div class="muted '+(g.state==='in'?'game-live':'')+'">'+esc(gameTime(g.date)+' · '+gameStatus(g))+'</div>';
+for(const team of teams){const name=canonicalTeam(team.name),fav=gameFavorites.includes(name);html+='<div class="game-team">'+teamLogo(name)+'<strong>'+esc(teamName(name))+' <small class="muted">'+esc(gw(team.side))+'</small></strong>'+(g.state==='pre'?'':'<span class="game-score">'+esc(team.score??'—')+'</span>')+'<button class="favorite '+(fav?'active':'')+'" data-game-favorite="'+esc(name)+'" aria-label="'+esc(gw('favorite')+' '+teamName(name))+'" aria-pressed="'+fav+'">'+(fav?'★':'☆')+'</button></div>';}
+html+='<details data-game-details="'+esc(g.id)+'" '+(gameOpen.has(g.id)?'open':'')+'><summary>'+esc(gw('injuries'))+'</summary><div class="game-injuries">';
+for(const team of teams){const name=canonicalTeam(team.name),rows=players.filter(p=>canonicalTeam(p.team)===name).sort((a,b)=>STATUS.indexOf(a.k)-STATUS.indexOf(b.k));html+='<div><strong>'+esc(teamName(name))+'</strong> · '+(lastUpdated?rows.length:'—')+(rows.length?'<ul>'+rows.map(p=>'<li>'+esc(translatedName(p.name,p.athleteId))+' — '+esc(t(p.k))+'</li>').join('')+'</ul>':'<p class="muted">'+esc(lastUpdated?gw('none'):t('loading'))+'</p>')+'</div>';}
+html+='</div></details></article>';}
+return html;}
+async function loadGames(){const days=Array.from({length:7},(_,i)=>gameDay(i));if(!days.includes(gameDate))gameDate=days[0];const day=gameDate;if(gamePending.has(day))return;gamePending.add(day);gameErrors.delete(day);if(tab==='games'&&!gameData.has(day))renderPanel();try{const response=await fetch('/api/games?date='+encodeURIComponent(day),{cache:'no-store',signal:AbortSignal.timeout(25000)});if(!response.ok)throw new Error('HTTP '+response.status);const data=await response.json();if(!Array.isArray(data.games)||data.date!==day)throw new Error('Invalid schedule');gameData.set(day,data.games.filter(g=>Number.isFinite(Date.parse(g.date))));}catch(e){gameErrors.add(day);}finally{gamePending.delete(day);if(tab==='games'&&gameDate===day)renderPanel();}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-game-date],[data-game-refresh],[data-game-favorite]');if(!b)return;if(b.hasAttribute('data-game-date')){gameDate=b.dataset.gameDate;renderPanel();loadGames();}else if(b.hasAttribute('data-game-refresh'))loadGames();else{const name=b.dataset.gameFavorite;gameFavorites=gameFavorites.includes(name)?gameFavorites.filter(x=>x!==name):[...gameFavorites,name];store.set('gameFavoriteTeams',gameFavorites);renderPanel();}});
+document.addEventListener('toggle',e=>{const el=e.target;if(el.matches?.('[data-game-details]')&&el.isConnected){if(el.open)gameOpen.add(el.dataset.gameDetails);else gameOpen.delete(el.dataset.gameDetails);}},true);
+setInterval(()=>{if(tab==='games'&&!document.hidden)loadGames();},30000);
 
 render(true);
 
