@@ -318,6 +318,33 @@ app.get('/api/player-stats', async (req, res) => {
 const SCOREBOARD_URL =
   'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard';
 
+const scoreboardDailyCache = new Map();
+const scoreboardDailyPending = new Map();
+async function fetchScoreboardDay(day) {
+  const old = scoreboardDailyCache.get(day);
+  if (old && Date.now() - old.time < 30000) return old.events;
+  if (scoreboardDailyPending.has(day)) return scoreboardDailyPending.get(day);
+  const task = (async () => {
+    const r = await fetch(SCOREBOARD_URL + '?dates=' + day, {
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!r.ok) throw new Error('Scoreboard HTTP ' + r.status + ' date ' + day);
+    const data = await r.json();
+    if (!Array.isArray(data.events)) throw new Error('Invalid scoreboard');
+    scoreboardDailyCache.set(day, {time: Date.now(), events: data.events});
+    for (const [key, value] of scoreboardDailyCache) {
+      if (Date.now() - value.time > 86400000) scoreboardDailyCache.delete(key);
+    }
+    return data.events;
+  })();
+  scoreboardDailyPending.set(day, task);
+  try { return await task; } finally { scoreboardDailyPending.delete(day); }
+}
+async function fetchScoreboardDays(days) {
+  const lists = await Promise.all([...new Set(days)].map(fetchScoreboardDay));
+  return [...new Map(lists.flat().map(g => [String(g.id), g])).values()];
+}
+
 const completedGames = new Set();
 const pendingStatsRefresh = new Map();
 
@@ -385,22 +412,8 @@ async function checkCompletedGames() {
   scoreboardBusy = true;
 
   try {
-    const dates = nbaDate(-1) + '-' + nbaDate();
-
-    const response = await fetch(
-      SCOREBOARD_URL + '?dates=' + dates,
-      {
-        signal: AbortSignal.timeout(15000)
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error('Scoreboard HTTP ' + response.status);
-    }
-
-    const data = await response.json();
-
-    for (const game of data.events || []) {
+    const events = await fetchScoreboardDays([nbaDate(-1), nbaDate()]);
+    for (const game of events) {
       const competition = game.competitions?.[0];
 
       const status =
@@ -861,11 +874,8 @@ async function loadSchedule(day) {
     const base = new Date(day + 'T00:00:00Z');
     const previous = new Date(base.getTime()-86400000).toISOString().slice(0,10).replace(/-/g,'');
     const next = new Date(base.getTime()+86400000).toISOString().slice(0,10).replace(/-/g,'');
-    const r = await fetch(SCOREBOARD_URL + '?dates=' + previous + '-' + next + '&limit=100', {signal:AbortSignal.timeout(15000)});
-    if (!r.ok) throw new Error('Scoreboard HTTP '+r.status);
-    const data = await r.json();
-    if (!Array.isArray(data.events)) throw new Error('Invalid scoreboard');
-    const games = data.events.filter(g => Number.isFinite(Date.parse(g.date)) && israelDay(g.date) === day).map(g => {
+    const events = await fetchScoreboardDays([previous, day.replace(/-/g,''), next]);
+    const games = events.filter(g => Number.isFinite(Date.parse(g.date)) && israelDay(g.date) === day).map(g => {
       const c = g.competitions?.[0] || {};
       const status = c.status || g.status || {};
       return {id:String(g.id),date:g.date,state:status.type?.state || 'pre',completed:!!status.type?.completed,status:status.type?.name || '',period:status.period || 0,clock:status.displayClock || '',teams:(c.competitors || []).map(t => ({id:String(t.team?.id || ''),name:t.team?.displayName || '',logo:t.team?.logo || '',side:t.homeAway,score:t.score ?? null}))};
