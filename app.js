@@ -170,3 +170,83 @@ app.get('/manifest.webmanifest', sendFile('manifest.webmanifest'));
 
 poll().then(() => setInterval(poll, POLL_MS));
 app.listen(PORT, () => console.log('Listening on port ' + PORT));
+
+/* ---------- season averages ---------- */
+const playerStatsCache = new Map();
+const statsPending = new Map();
+
+async function seasonAverages(id) {
+  const old = playerStatsCache.get(id);
+  if (old && Date.now() - old.time < (old.data ? 21600000 : 900000)) return old.data;
+  if (statsPending.has(id)) return statsPending.get(id);
+
+  const task = (async () => {
+    try {
+      const r = await fetch(`https://site.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/${id}/overview`, {
+        signal: AbortSignal.timeout(10000)
+      });
+      if (!r.ok) throw new Error('ESPN ' + r.status);
+      const j = await r.json();
+      const s = j.statistics || {};
+      const row = (s.splits || []).find(x => /regular season/i.test(x.displayName || x.name || ''));
+
+      if (!row || !Array.isArray(row.stats)) throw new Error('No season averages');
+
+      const get = (label, name) => {
+        let n = (s.labels || []).indexOf(label);
+        if (n < 0) n = (s.names || []).indexOf(name);
+        const v = row.stats[n];
+        return v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v).toFixed(1) : null;
+      };
+
+      const data = {
+        PTS: get('PTS', 'avgPoints'),
+        REB: get('REB', 'avgRebounds'),
+        AST: get('AST', 'avgAssists'),
+        STL: get('STL', 'avgSteals'),
+        BLK: get('BLK', 'avgBlocks'),
+        MIN: get('MIN', 'avgMinutes')
+      };
+
+      if (Object.values(data).every(v => v === null)) throw new Error('No usable stats');
+
+      playerStatsCache.set(id, {time: Date.now(), data});
+      return data;
+    } catch (e) {
+      playerStatsCache.set(id, {time: Date.now(), data: old?.data || null});
+      return old?.data || null;
+    }
+  })();
+
+  statsPending.set(id, task);
+  try {
+    return await task;
+  } finally {
+    statsPending.delete(id);
+  }
+}
+
+app.get('/api/player-stats', async (req, res) => {
+  if (!cache) return res.status(503).json({error: 'report not loaded'});
+
+  const ids = [...new Set(
+    (cache.raw.injuries || []).flatMap(t =>
+      (t.injuries || []).map(i => String(i.athlete?.id || ''))
+    )
+  )].filter(id => /^\d+$/.test(id));
+
+  const result = {};
+  let cursor = 0;
+
+  await Promise.all(Array.from({
+    length: Math.min(5, ids.length)
+  }, async () => {
+    while (cursor < ids.length) {
+      const id = ids[cursor++];
+      result[id] = await seasonAverages(id);
+    }
+  }));
+
+  res.set('Cache-Control', 'no-store');
+  res.json(result);
+});
