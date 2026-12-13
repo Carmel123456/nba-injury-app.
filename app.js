@@ -945,7 +945,7 @@ app.get('/api/boxscore/:id',async(req,res)=>{
     const box=j.boxscore||{};
     const players=(box.players||[]).map(t=>({team:t.team,groups:(t.statistics||[]).map(g=>({labels:g.labels||[],names:g.names||[],players:(g.athletes||[]).map(p=>({athlete:p.athlete,starter:p.starter,didNotPlay:p.didNotPlay,reason:p.reason||'',stats:p.didNotPlay?null:enrichBox(g.labels||[],p.stats||[])})),totals:enrichBox(g.labels||[],g.totals||[])}))}));
     res.set('Cache-Control','no-store');
-    res.json({id,header:j.header||null,teams:box.teams||[],players,leaders:j.leaders||[],plays:j.plays||[],gameInfo:j.gameInfo||null,source:'ESPN'});
+    res.json({id,header:j.header||null,teams:box.teams||[],players,leaders:j.leaders||[],plays:j.plays||[],gameInfo:j.gameInfo||null,videos:(j.videos||[]).map(v=>({title:v.headline||'',url:v.links?.web?.href||v.links?.source?.href||''})).filter(v=>/^https:\/\/(www\.)?espn\.com\//i.test(v.url)),source:'ESPN'});
   }catch(e){console.error('Boxscore:',e.message);res.status(503).json({error:'Boxscore unavailable'});}
 });
 app.get('/api/player-profile/:id',async(req,res)=>{
@@ -973,3 +973,16 @@ app.get('/api/arena/live', async(req,res)=>{
 app.get('/api/arena/news',async(req,res)=>{
  try {const d=await centerFetch('arena:news',arenaBase+'news?limit=20',300000);const articles=(d.articles||[]).map(x=>({title:x.headline||'',description:x.description||'',published:x.published||'',url:x.links?.web?.href||'',source:'ESPN'})).filter(x=>x.title&&/^https:\/\/(www\.)?espn\.com\//i.test(x.url));res.json({articles});}catch(e){res.status(503).json({error:'News unavailable'});}
 });
+
+/* Arena 5.1: cached league directory, qualified leaders and Hebrew news */
+let directory51=null, directoryTask51=null;
+async function getDirectory51(){
+ if(directory51 && Date.now()-directory51.time<3600000)return directory51;
+ if(directoryTask51)return directoryTask51;
+ directoryTask51=(async()=>{const d=await centerFetch('arena:teams',arenaBase+'teams?limit=40',3600000);const teams=(d.sports?.[0]?.leagues?.[0]?.teams||[]).map(x=>x.team);const players=[];let failed=0;
+ for(let i=0;i<teams.length;i+=4){await Promise.all(teams.slice(i,i+4).map(async t=>{try{const r=await centerFetch('arena:teams/'+t.id+'/roster',arenaBase+'teams/'+t.id+'/roster',3600000);for(const x of (r.athletes||[]).flatMap(x=>x.items||[x]))if(x.id)players.push({id:String(x.id),name:x.displayName||x.fullName||'',team:t.displayName,teamId:String(t.id),position:x.position?.abbreviation||''});}catch(e){failed++;}}));}
+ if(!players.length)throw Error('No roster data');const result={time:Date.now(),players,teams:teams.map(t=>({id:String(t.id),name:t.displayName})),partial:failed>0||teams.length<30};if(!result.partial)directory51=result;return result;})();try{return await directoryTask51;}finally{directoryTask51=null;}}
+app.get('/api/arena/directory',async(req,res)=>{try{res.json(await getDirectory51());}catch(e){res.status(503).json({error:'Directory unavailable'});}});
+app.get('/api/arena/leaders',async(req,res)=>{try{const d=await centerFetch('arena:leaders','https://site.api.espn.com/apis/site/v2/sports/basketball/nba/leaders',300000);const categories=(d.leaders||d.categories||[]).flatMap(x=>Array.isArray(x.categories)?x.categories:[x]).map(c=>({name:c.displayName||c.name,players:(c.leaders||[]).map(x=>({id:String(x.athlete?.id||''),name:x.athlete?.displayName||x.athlete?.fullName||'',value:x.displayValue??x.value,team:x.team?.displayName||x.athlete?.team?.displayName||''})).filter(x=>x.name)})).filter(c=>c.players.length);if(!categories.length)throw Error('No leader categories');res.json({categories,source:'ESPN'});}catch(e){res.status(503).json({error:'Leaders unavailable'});}});
+let news51=null,newsTask51=null;
+app.get('/api/arena/news-he',async(req,res)=>{try{if(!news51||Date.now()-news51.time>300000){if(!newsTask51)newsTask51=(async()=>{const d=await centerFetch('arena:news',arenaBase+'news?limit=20',300000);const articles=[];for(const x of (d.articles||[]).slice(0,8)){const url=x.links?.web?.href||'';if(!/^https:\/\/(www\.)?espn\.com\//i.test(url)||!x.headline)continue;articles.push({title:x.headline,description:x.description||'',titleHe:await translateHebrew(x.headline),descriptionHe:await translateHebrew(x.description||''),url,published:x.published||''});}return {time:Date.now(),articles};})().finally(()=>{newsTask51=null;});news51=await newsTask51;}res.json(news51);}catch(e){res.status(503).json({error:'News unavailable'});}});
