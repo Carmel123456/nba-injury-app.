@@ -1,0 +1,168 @@
+'use strict';
+const express = require('express');
+const webpush = require('web-push');
+const fs = require('fs');
+const path = require('path');
+
+const PORT = process.env.PORT || 3000;
+const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries';
+const POLL_MS = 60 * 1000;
+const DATA = process.env.DATA_DIR || __dirname;
+const SUBS_FILE = path.join(DATA, 'subscriptions.json');
+const VAPID_FILE = path.join(DATA, 'vapid.json');
+const SNAP_FILE = path.join(DATA, 'snapshot.json');
+
+const TEAMS = {
+  'Atlanta Hawks': 'אטלנטה הוקס', 'Boston Celtics': 'בוסטון סלטיקס', 'Brooklyn Nets': 'ברוקלין נטס',
+  'Charlotte Hornets': 'שארלוט הורנטס', 'Chicago Bulls': 'שיקגו בולס', 'Cleveland Cavaliers': 'קליבלנד קאבלירס',
+  'Dallas Mavericks': 'דאלאס מאבריקס', 'Denver Nuggets': 'דנבר נאגטס', 'Detroit Pistons': 'דטרויט פיסטונס',
+  'Golden State Warriors': 'גולדן סטייט ווריורס', 'Houston Rockets': 'יוסטון רוקטס', 'Indiana Pacers': 'אינדיאנה פייסרס',
+  'LA Clippers': "לוס אנג'לס קליפרס", 'Los Angeles Lakers': "לוס אנג'לס לייקרס", 'Memphis Grizzlies': 'ממפיס גריזליס',
+  'Miami Heat': 'מיאמי היט', 'Milwaukee Bucks': 'מילווקי באקס', 'Minnesota Timberwolves': 'מינסוטה טימברוולבס',
+  'New Orleans Pelicans': 'ניו אורלינס פליקנס', 'New York Knicks': 'ניו יורק ניקס', 'Oklahoma City Thunder': "אוקלהומה סיטית'אנדר",
+  'Orlando Magic': "אורלנדו מג'יק", 'Philadelphia 76ers': 'פילדלפיה סיקסרס', 'Phoenix Suns': 'פיניקס סאנס',
+  'Portland Trail Blazers': 'פורטלנד טרייל בלייזרס', 'Sacramento Kings': 'סקרמנטו קינגס', 'San Antonio Spurs': 'סן אנטוניו ספרס',
+  'Toronto Raptors': 'טורונטו ראפטורס', 'Utah Jazz': "יוטה ג'אז", 'Washington Wizards': 'וושינגטון וויזארדס'
+};
+const HE = { out: 'בחוץ', doubt: 'בספק', q: 'סימן שאלה', dtd: 'יום־יום', prob: 'כנראה ישחק', other: 'אחר' };
+const teamHe = (t) => TEAMS[t] || t;
+
+function readJson(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return fallback; }
+}
+function writeJson(file, obj) {
+  try { fs.writeFileSync(file, JSON.stringify(obj)); } catch (e) { console.error('write failed', file, e.message); }
+}
+
+/* ---------- VAPID keys ---------- */
+let vapid = { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY };
+if (!vapid.publicKey || !vapid.privateKey) {
+  vapid = readJson(VAPID_FILE, null);
+  if (!vapid) {
+    vapid = webpush.generateVAPIDKeys();
+    writeJson(VAPID_FILE, vapid);
+    console.log('Generated new VAPID keys. On hosts with a temporary disk, set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY instead.');
+  }
+}
+webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@example.com', vapid.publicKey, vapid.privateKey);
+
+let subs = readJson(SUBS_FILE, []);
+
+/* ---------- injury data ---------- */
+function statusKey(s) {
+  s = String(s || '').toLowerCase();
+  if (s.includes('doubtful')) return 'doubt';
+  if (s.includes('out')) return 'out';
+  if (s.includes('questionable')) return 'q';
+  if (s.includes('day')) return 'dtd';
+  if (s.includes('probable')) return 'prob';
+  return 'other';
+}
+const label = (status) => { const k = statusKey(status); return k === 'other' && status ? status : HE[k]; };
+const keyOf = (p) => p.team + '|' + p.id;
+
+function normalize(j) {
+  const out = [];
+  for (const t of j.injuries || []) {
+    for (const i of t.injuries || []) {
+      const a = i.athlete || {};
+      out.push({
+        id: String(a.id || i.id || a.displayName),
+        team: t.displayName || '',
+        name: a.displayName || a.fullName || '—',
+        status: i.status || (i.type && i.type.description) || ''
+      });
+    }
+  }
+  return out;
+}
+
+function diff(prev, now) {
+  const ev = [];
+  for (const [k, p] of now) {
+    const o = prev.get(k);
+    if (!o) ev.push({ t: 'new', p });
+    else if (o.status !== p.status) ev.push({ t: 'chg', p, from: o });
+  }
+  for (const [k, o] of prev) if (!now.has(k)) ev.push({ t: 'rem', p: o });
+  return ev;
+}
+
+function eventText(e) {
+  if (e.t === 'new') return `${e.p.name} נוסף לדוח: ${label(e.p.status)}`;
+  if (e.t === 'rem') return `${e.p.name} הוסר מהדוח`;
+  return `${e.p.name} עבר מ־${label(e.from.status)} ל־${label(e.p.status)}`;
+}
+
+async function notifyAll(ev) {
+  if (!subs.length) return;
+  const msgs = ev.length <= 4
+    ? ev.map((e) => ({ title: teamHe(e.p.team) || 'דוח פצועים NBA', body: eventText(e), tag: 'inj-' + keyOf(e.p) }))
+    : [{ title: 'דוח פצועים NBA', body: `${ev.length} שינויים בדוח הפצועים`, tag: 'inj-batch' }];
+  const dead = new Set();
+  await Promise.all(subs.flatMap((s) => msgs.map((m) =>
+    webpush.sendNotification(s, JSON.stringify(m)).catch((err) => {
+      if (err.statusCode === 404 || err.statusCode === 410) dead.add(s.endpoint);
+      else console.error('push failed:', err.statusCode || err.message);
+    })
+  )));
+  if (dead.size) {
+    subs = subs.filter((s) => !dead.has(s.endpoint));
+    writeJson(SUBS_FILE, subs);
+  }
+}
+
+let cache = null;
+let prev = null;
+const snap = readJson(SNAP_FILE, null);
+if (snap && Array.isArray(snap.list)) prev = new Map(snap.list.map((p) => [keyOf(p), p]));
+
+async function poll() {
+  try {
+    const r = await fetch(ESPN, { headers: { 'user-agent': 'nba-injury-app' } });
+    if (!r.ok) throw new Error('http ' + r.status);
+    const raw = await r.json();
+    const list = normalize(raw);
+    if (!list.length) throw new Error('empty report');
+    const now = new Map(list.map((p) => [keyOf(p), p]));
+    if (prev) {
+      const ev = diff(prev, now);
+      if (ev.length) { console.log(ev.length + ' changes'); await notifyAll(ev); }
+    }
+    prev = now;
+    cache = { raw, t: Date.now() };
+    writeJson(SNAP_FILE, { t: Date.now(), list });
+  } catch (e) {
+    console.error('poll failed:', e.message);
+  }
+}
+
+/* ---------- web ---------- */
+const app = express();
+app.use(express.json({ limit: '10kb' }));
+
+app.get('/api/injuries', (req, res) => {
+  if (!cache) return res.status(503).json({ error: 'report not loaded yet' });
+  res.set('Cache-Control', 'no-store');
+  res.json(cache.raw);
+});
+app.get('/api/vapid-public-key', (req, res) => res.json({ key: vapid.publicKey }));
+app.post('/api/subscribe', (req, res) => {
+  const s = req.body;
+  if (!s || typeof s.endpoint !== 'string' || !s.keys) return res.status(400).json({ error: 'bad subscription' });
+  if (!subs.some((x) => x.endpoint === s.endpoint)) {
+    subs.push({ endpoint: s.endpoint, keys: s.keys });
+    writeJson(SUBS_FILE, subs);
+  }
+  res.json({ ok: true });
+});
+app.post('/api/unsubscribe', (req, res) => {
+  const ep = req.body && req.body.endpoint;
+  subs = subs.filter((x) => x.endpoint !== ep);
+  writeJson(SUBS_FILE, subs);
+  res.json({ ok: true });
+});
+app.use(express.static(path.join(__dirname, 'public')));
+
+poll().then(() => setInterval(poll, POLL_MS));
+app.listen(PORT, () => console.log('Listening on port ' + PORT));

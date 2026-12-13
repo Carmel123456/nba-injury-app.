@@ -1,0 +1,10 @@
+{
+  "name": "דוח פצועים NBA",
+  "short_name": "פצועי NBA",
+  "start_url": "/",
+  "display": "standalone",
+  "lang": "he",
+  "dir": "rtl",
+  "background_color": "#0B111A",
+  "theme_color": "#0B111A"
+}

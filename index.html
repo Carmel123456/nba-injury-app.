@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>דוח פצועים NBA</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('theme'); } catch (e) {}
+  if (t !== 'light' && t !== 'dark') {
+    t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  document.documentElement.setAttribute('data-theme', t);
+})();
+</script>
+<style>
+:root {
+  --bg: #EDF1F4; --surface: #FFFFFF; --ink: #13202E; --muted: #546577; --line: #D3DBE2;
+  --out: #BD2F27; --doubt: #C9561F; --q: #A87500; --dtd: #1F7195; --prob: #2E8554; --other: #7B8996;
+  --focus: #1F5FBF;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #0B111A; --surface: #131B27; --ink: #E7EDF3; --muted: #95A5B5; --line: #263244;
+  --out: #F2675D; --doubt: #F58C52; --q: #E9B93C; --dtd: #5FB8D9; --prob: #5EC686; --other: #7F8E9D;
+  --focus: #7DB1FF;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: "Heebo", "Rubik", "Assistant", system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.5; font-size: 16px;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 20px 16px 48px; }
+
+header.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+h1 { margin: 0; font-size: 1.9rem; line-height: 1.15; font-weight: 800; letter-spacing: -0.01em; }
+.sub { margin: 4px 0 0; color: var(--muted); font-size: .95rem; }
+.tools { display: flex; gap: 8px; flex-shrink: 0; }
+.icon-btn {
+  width: 44px; height: 44px; display: grid; place-items: center;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+}
+.icon-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.sun { display: none; }
+:root[data-theme="dark"] .sun { display: block; }
+:root[data-theme="dark"] .moon { display: none; }
+
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 16px 0 0; color: var(--muted); font-size: .9rem; }
+.link-btn { background: none; border: 0; padding: 4px 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; min-height: 32px; }
+
+.notice {
+  margin: 14px 0 0; padding: 12px 14px; border-radius: 10px;
+  background: var(--surface); border: 1px solid var(--line); border-inline-start: 5px solid var(--q);
+  font-size: .95rem;
+}
+.notice.err { border-inline-start-color: var(--out); }
+.notice .link-btn { margin-inline-start: 8px; }
+
+.league { margin: 22px 0 0; }
+.bar { display: flex; gap: 3px; height: 18px; }
+.seg { flex-basis: 0; min-width: 10px; border: 0; padding: 0; background: var(--c); border-radius: 4px; }
+.bar.f .seg[aria-pressed="false"] { opacity: .25; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.chip {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 14px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 999px; font-size: .92rem;
+}
+.chip.zero { opacity: .6; }
+.chip i { width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--ink)); }
+.chip b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+.search { margin: 16px 0 0; }
+.search input {
+  width: 100%; min-height: 46px; padding: 8px 14px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 12px;
+}
+.search input::placeholder { color: var(--muted); }
+
+.changes { margin: 20px 0 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.changes summary { padding: 12px 14px; font-weight: 700; cursor: pointer; }
+.changes ul { list-style: none; margin: 0; padding: 0 14px 8px; }
+.changes li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); font-size: .93rem; }
+.changes time { color: var(--muted); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+
+.team { margin: 24px 0 0; }
+.team h2 {
+  position: sticky; top: 0; z-index: 2; margin: 0; padding: 8px 2px;
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+  background: var(--bg); border-bottom: 2px solid var(--ink);
+  font-size: 1.3rem; font-weight: 800;
+}
+.team h2 .en { margin-inline-start: 10px; color: var(--muted); font-weight: 500; font-size: .9rem; }
+.team h2 .cnt { color: var(--muted); font-weight: 500; font-size: 1rem; }
+.team ul { list-style: none; margin: 0; padding: 0; }
+.row {
+  --c: var(--other);
+  display: grid; grid-template-columns: 5px 1fr auto; gap: 4px 12px;
+  padding: 12px 0; border-bottom: 1px solid var(--line);
+}
+.row.out { --c: var(--out); } .row.doubt { --c: var(--doubt); } .row.q { --c: var(--q); }
+.row.dtd { --c: var(--dtd); } .row.prob { --c: var(--prob); }
+.mark { grid-row: 1 / span 3; background: var(--c); border-radius: 3px; }
+.nm { font-weight: 800; font-size: 1.2rem; }
+.pos { margin-inline-start: 8px; color: var(--muted); font-size: .9rem; }
+.fresh { margin-inline-start: 8px; padding: 1px 8px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: .75rem; font-weight: 600; }
+.st { text-align: end; }
+.st strong { display: block; color: var(--c); font-weight: 800; }
+.st span { color: var(--muted); font-size: .85rem; }
+.cm { grid-column: 2 / -1; margin: 2px 0 0; color: var(--muted); font-size: .9rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.empty { margin: 32px 0; text-align: center; color: var(--muted); }
+footer { margin-top: 36px; color: var(--muted); font-size: .82rem; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+@media (max-width: 420px) { h1 { font-size: 1.6rem; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>דוח פצועים NBA</h1>
+      <p class="sub">מתעדכן אוטומטית כל שתי דקות</p>
+    </div>
+    <div class="tools">
+      <button class="icon-btn" id="bell" data-act="notif" aria-pressed="false" aria-label="הפעל התראות על שינויים בדוח">
+        <svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a2 2 0 0 0 3.4 0"/></svg>
+      </button>
+      <button class="icon-btn" id="theme" data-act="theme" aria-label="החלף מצב תצוגה">
+        <svg class="moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>
+        <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="meta">
+    <span id="ago">טוען נתונים…</span>
+    <span id="next"></span>
+    <button class="link-btn" data-act="refresh">רענן עכשיו</button>
+  </div>
+
+  <div id="notice" aria-live="polite"></div>
+
+  <section class="league" aria-label="סיכום לפי סטטוס">
+    <div class="bar" id="bar"></div>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <div class="search">
+    <label class="sr" for="q">חיפוש שחקן או קבוצה</label>
+    <input id="q" type="search" dir="auto" placeholder="חיפוש שחקן או קבוצה" autocomplete="off">
+  </div>
+
+  <div id="changes"></div>
+  <main id="list"></main>
+
+  <footer>מקור הנתונים: ESPN. השרת בודק שינויים כל דקה ושולח התראות גם כשהדף סגור.</footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var API = '/api/injuries';
+  var TEAMS = {
+    'Atlanta Hawks': 'אטלנטה הוקס', 'Boston Celtics': 'בוסטון סלטיקס', 'Brooklyn Nets': 'ברוקלין נטס',
+    'Charlotte Hornets': 'שארלוט הורנטס', 'Chicago Bulls': 'שיקגו בולס', 'Cleveland Cavaliers': 'קליבלנד קאבלירס',
+    'Dallas Mavericks': 'דאלאס מאבריקס', 'Denver Nuggets': 'דנבר נאגטס', 'Detroit Pistons': 'דטרויט פיסטונס',
+    'Golden State Warriors': 'גולדן סטייט ווריורס', 'Houston Rockets': 'יוסטון רוקטס', 'Indiana Pacers': 'אינדיאנה פייסרס',
+    'LA Clippers': "לוס אנג'לס קליפרס", 'Los Angeles Lakers': "לוס אנג'לס לייקרס", 'Memphis Grizzlies': 'ממפיס גריזליס',
+    'Miami Heat': 'מיאמי היט', 'Milwaukee Bucks': 'מילווקי באקס', 'Minnesota Timberwolves': 'מינסוטה טימברוולבס',
+    'New Orleans Pelicans': 'ניו אורלינס פליקנס', 'New York Knicks': 'ניו יורק ניקס', 'Oklahoma City Thunder': "אוקלהומה סיטית'אנדר",
+    'Orlando Magic': "אורלנדו מג'יק", 'Philadelphia 76ers': 'פילדלפיה סיקסרס', 'Phoenix Suns': 'פיניקס סאנס',
+    'Portland Trail Blazers': 'פורטלנד טרייל בלייזרס', 'Sacramento Kings': 'סקרמנטו קינגס', 'San Antonio Spurs': 'סן אנטוניו ספרס',
+    'Toronto Raptors': 'טורונטו ראפטורס', 'Utah Jazz': "יוטה ג'אז", 'Washington Wizards': 'וושינגטון וויזארדס'
+  };
+  function heTeam(t) { return TEAMS[t] || t; }
+  var pushOn = false;
+  var REFRESH = 120;
+  var KEYS = ['out', 'doubt', 'q', 'dtd', 'prob', 'other'];
+  var HE = { out: 'בחוץ', doubt: 'בספק', q: 'סימן שאלה', dtd: 'יום־יום', prob: 'כנראה ישחק', other: 'אחר' };
+
+  var DEMO = [
+    { id: 'd1', team: 'Sample Team 1', name: 'Sample Player A', pos: 'PG', k: 'out', status: 'Out', detail: 'Knee', comment: 'נתוני דוגמה בלבד' },
+    { id: 'd2', team: 'Sample Team 1', name: 'Sample Player B', pos: 'C', k: 'q', status: 'Questionable', detail: 'Ankle', comment: 'נתוני דוגמה בלבד' },
+    { id: 'd3', team: 'Sample Team 2', name: 'Sample Player C', pos: 'SF', k: 'dtd', status: 'Day-To-Day', detail: 'Back', comment: 'נתוני דוגמה בלבד' },
+    { id: 'd4', team: 'Sample Team 2', name: 'Sample Player D', pos: 'SG', k: 'doubt', status: 'Doubtful', detail: 'Hamstring', comment: 'נתוני דוגמה בלבד' }
+  ];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  var store = {
+    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+
+  var players = [], prev = null, changes = [], fresh = {};
+  var filter = 'all', query = '', loading = false, demo = false, error = false, notice = '';
+  var lastOk = null, nextAt = Date.now() + REFRESH * 1000, unseen = 0;
+  var notifOn = false;
+
+  function statusKey(s) {
+    s = String(s || '').toLowerCase();
+    if (s.indexOf('doubtful') > -1) return 'doubt';
+    if (s.indexOf('out') > -1) return 'out';
+    if (s.indexOf('questionable') > -1) return 'q';
+    if (s.indexOf('day') > -1) return 'dtd';
+    if (s.indexOf('probable') > -1) return 'prob';
+    return 'other';
+  }
+  function pkey(p) { return p.team + '|' + p.id; }
+  function label(k, raw) { return k === 'other' && raw ? raw : HE[k]; }
+
+  function normalize(j) {
+    var out = [];
+    (j.injuries || []).forEach(function (t) {
+      (t.injuries || []).forEach(function (i) {
+        var a = i.athlete || {};
+        var d = i.details || {};
+        var status = i.status || (i.type && i.type.description) || '';
+        out.push({
+          id: String(a.id || i.id || a.displayName || Math.random()),
+          team: t.displayName || '',
+          name: a.displayName || a.fullName || '—',
+          pos: (a.position && a.position.abbreviation) || '',
+          k: statusKey(status),
+          status: status,
+          detail: [d.type, d.location].filter(Boolean).join(' · ') || '',
+          back: d.returnDate || '',
+          comment: i.shortComment || i.longComment || ''
+        });
+      });
+    });
+    return out;
+  }
+
+  /* ---------- loading and diffing ---------- */
+  function load() {
+    if (loading) return;
+    loading = true;
+    fetch(API, { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function (j) {
+        var list = normalize(j);
+        if (!list.length) throw new Error('empty');
+        demo = false; error = false; notice = '';
+        applyUpdate(list);
+        lastOk = Date.now();
+      })
+      .catch(function () {
+        error = true;
+        if (!players.length) { players = DEMO.slice(); demo = true; prev = null; }
+      })
+      .then(function () {
+        loading = false;
+        nextAt = Date.now() + REFRESH * 1000;
+        render();
+      });
+  }
+
+  function applyUpdate(list) {
+    var now = {};
+    list.forEach(function (p) { now[pkey(p)] = p; });
+    fresh = {};
+    if (prev) {
+      var ev = [];
+      Object.keys(now).forEach(function (k) {
+        var o = prev[k], p = now[k];
+        if (!o) ev.push({ t: 'new', p: p });
+        else if (o.k !== p.k || o.status !== p.status) ev.push({ t: 'chg', p: p, from: o });
+      });
+      Object.keys(prev).forEach(function (k) { if (!now[k]) ev.push({ t: 'rem', p: prev[k] }); });
+      if (ev.length) handleEvents(ev);
+    }
+    prev = now;
+    players = list;
+    store.set('snap', JSON.stringify({ t: Date.now(), list: list }));
+  }
+
+  function eventText(e) {
+    if (e.t === 'new') return e.p.name + ' נוסף לדוח: ' + label(e.p.k, e.p.status);
+    if (e.t === 'rem') return e.p.name + ' הוסר מהדוח';
+    return e.p.name + ' עבר מ־' + label(e.from.k, e.from.status) + ' ל־' + label(e.p.k, e.p.status);
+  }
+
+  function handleEvents(ev) {
+    var t = new Date();
+    ev.forEach(function (e) {
+      changes.unshift({ text: eventText(e), at: t });
+      if (e.t !== 'rem') fresh[pkey(e.p)] = true;
+    });
+    changes = changes.slice(0, 30);
+    unseen += ev.length;
+    updateTitle();
+    if (notifOn && !pushOn && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        if (ev.length <= 4) {
+          ev.forEach(function (e) {
+            new Notification(heTeam(e.p.team) || 'דוח פצועים NBA', { body: eventText(e), tag: 'inj-' + pkey(e.p) });
+          });
+        } else {
+          new Notification('דוח פצועים NBA', { body: ev.length + ' שינויים בדוח הפצועים', tag: 'inj-batch' });
+        }
+      } catch (err) {}
+    }
+  }
+
+  function updateTitle() {
+    document.title = (unseen > 0 ? '(' + unseen + ') ' : '') + 'דוח פצועים NBA';
+  }
+
+  /* ---------- rendering ---------- */
+  function counts() {
+    var c = {};
+    players.forEach(function (p) { c[p.k] = (c[p.k] || 0) + 1; });
+    return c;
+  }
+
+  function render() {
+    var c = counts();
+
+    var segs = KEYS.filter(function (k) { return c[k]; }).map(function (k) {
+      return '<button class="seg" data-f="' + k + '" style="flex-grow:' + c[k] + ';--c:var(--' + k + ')" aria-pressed="' + (filter === k) +
+        '" aria-label="' + esc(HE[k]) + ': ' + c[k] + '"></button>';
+    }).join('');
+    $('bar').className = 'bar' + (filter !== 'all' ? ' f' : '');
+    $('bar').innerHTML = segs;
+
+    var chips = '<button class="chip" data-f="all" aria-pressed="' + (filter === 'all') + '"><b>' + players.length + '</b> הכל</button>';
+    chips += KEYS.filter(function (k) { return c[k] || k !== 'other'; }).map(function (k) {
+      return '<button class="chip' + (c[k] ? '' : ' zero') + '" data-f="' + k + '" style="--c:var(--' + k + ')" aria-pressed="' + (filter === k) +
+        '"><i></i><b>' + c[k] + '</b> ' + esc(HE[k]) + '</button>';
+    }).join('');
+    $('chips').innerHTML = chips;
+
+    var n = '';
+    if (demo) n = '<div class="notice err">מוצגים נתוני דוגמה בלבד, לא מידע אמיתי. לא הצלחנו לטעון את הדוח. בדוק שהשרת פועל ושיש חיבור לאינטרנט.<button class="link-btn" data-act="refresh">נסה שוב</button></div>';
+    else if (error) n = '<div class="notice err">הרענון האחרון נכשל, ומוצג הדוח האחרון שנטען. ננסה שוב אוטומטית.<button class="link-btn" data-act="refresh">נסה עכשיו</button></div>';
+    else if (notice) n = '<div class="notice">' + esc(notice) + '</div>';
+    $('notice').innerHTML = n;
+
+    var bell = $('bell');
+    bell.setAttribute('aria-pressed', String(notifOn));
+    bell.setAttribute('aria-label', notifOn ? 'כבה התראות' : 'הפעל התראות על שינויים בדוח');
+
+    var th = document.documentElement.getAttribute('data-theme');
+    $('theme').setAttribute('aria-label', th === 'dark' ? 'עבור למצב בהיר' : 'עבור למצב כהה');
+
+    renderChanges();
+    renderList();
+    tick();
+  }
+
+  function renderChanges() {
+    if (!changes.length) { $('changes').innerHTML = ''; return; }
+    var items = changes.slice(0, 8).map(function (c) {
+      return '<li><span dir="auto">' + esc(c.text) + '</span><time>' + c.at.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) + '</time></li>';
+    }).join('');
+    $('changes').innerHTML = '<details class="changes" open><summary>שינויים אחרונים (' + changes.length + ')</summary><ul>' + items + '</ul></details>';
+  }
+
+  function renderList() {
+    var q = query.trim().toLowerCase();
+    var vis = players.filter(function (p) {
+      return (filter === 'all' || p.k === filter) && (!q || (p.name + ' ' + p.team).toLowerCase().indexOf(q) > -1);
+    });
+    if (!vis.length) {
+      $('list').innerHTML = '<p class="empty">לא נמצאו שחקנים.<br><button class="link-btn" data-act="clear">הצג את כל הדוח</button></p>';
+      return;
+    }
+    var by = {};
+    vis.forEach(function (p) { (by[p.team] = by[p.team] || []).push(p); });
+    var html = Object.keys(by).sort(function (a, b) { return heTeam(a).localeCompare(heTeam(b), 'he'); }).map(function (team) {
+      var rows = by[team].sort(function (a, b) {
+        return KEYS.indexOf(a.k) - KEYS.indexOf(b.k) || a.name.localeCompare(b.name);
+      }).map(function (p) {
+        var sub = [p.detail, p.back ? 'חזרה צפויה: ' + p.back : ''].filter(Boolean).join(' · ');
+        return '<li class="row ' + p.k + '"><span class="mark"></span>' +
+          '<div><bdi class="nm">' + esc(p.name) + '</bdi>' + (p.pos ? '<span class="pos">' + esc(p.pos) + '</span>' : '') +
+          (fresh[pkey(p)] ? '<span class="fresh">עודכן</span>' : '') + '</div>' +
+          '<div class="st"><strong>' + esc(label(p.k, p.status)) + '</strong>' + (sub ? '<span dir="auto">' + esc(sub) + '</span>' : '') + '</div>' +
+          (p.comment ? '<p class="cm" dir="auto">' + esc(p.comment) + '</p>' : '') + '</li>';
+      }).join('');
+      return '<section class="team"><h2><div><bdi>' + esc(heTeam(team)) + '</bdi>' + (heTeam(team) !== team ? '<bdi class="en">' + esc(team) + '</bdi>' : '') + '</div><span class="cnt">' + by[team].length + '</span></h2><ul>' + rows + '</ul></section>';
+    }).join('');
+    $('list').innerHTML = html;
+  }
+
+  /* ---------- timers ---------- */
+  function ago() {
+    if (!lastOk) return demo ? 'אין חיבור לנתונים' : 'טוען נתונים…';
+    var s = Math.floor((Date.now() - lastOk) / 1000);
+    if (s < 10) return 'עודכן ממש עכשיו';
+    if (s < 60) return 'עודכן לפני ' + s + ' שניות';
+    var m = Math.floor(s / 60);
+    return m === 1 ? 'עודכן לפני דקה' : 'עודכן לפני ' + m + ' דקות';
+  }
+  function tick() {
+    var left = Math.max(0, Math.ceil((nextAt - Date.now()) / 1000));
+    $('ago').textContent = ago();
+    $('next').textContent = loading ? 'מרענן…' : 'רענון בעוד ' + Math.floor(left / 60) + ':' + ('0' + (left % 60)).slice(-2);
+    if (left === 0 && !loading) load();
+  }
+  setInterval(tick, 1000);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) { unseen = 0; updateTitle(); if (Date.now() > nextAt) load(); }
+  });
+
+  /* ---------- actions ---------- */
+  function toggleTheme() {
+    var cur = document.documentElement.getAttribute('data-theme');
+    var nx = cur === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', nx);
+    store.set('theme', nx);
+    render();
+  }
+
+  function urlB64(b) {
+    var pad = '='.repeat((4 - b.length % 4) % 4);
+    var raw = atob((b + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    var a = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) a[i] = raw.charCodeAt(i);
+    return a;
+  }
+
+  function pushSubscribe() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return Promise.resolve(false);
+    return navigator.serviceWorker.register('/sw.js')
+      .then(function () { return navigator.serviceWorker.ready; })
+      .then(function (reg) {
+        return fetch('/api/vapid-public-key').then(function (r) { return r.json(); }).then(function (k) {
+          return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(k.key) });
+        });
+      })
+      .then(function (sub) {
+        return fetch('/api/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sub) });
+      })
+      .then(function (r) { return r.ok; })
+      .catch(function () { return false; });
+  }
+
+  function pushUnsubscribe() {
+    if (!('serviceWorker' in navigator)) return Promise.resolve();
+    return navigator.serviceWorker.getRegistration().then(function (reg) {
+      if (!reg) return;
+      return reg.pushManager.getSubscription().then(function (sub) {
+        if (!sub) return;
+        var ep = sub.endpoint;
+        return sub.unsubscribe().then(function () {
+          return fetch('/api/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: ep }) });
+        });
+      });
+    }).catch(function () {});
+  }
+
+  function toggleNotif() {
+    if (notifOn) {
+      notifOn = false; pushOn = false; store.set('notif', '0'); store.set('push', '0');
+      pushUnsubscribe();
+      notice = 'ההתראות כבויות.'; render(); return;
+    }
+    if (!('Notification' in window)) {
+      notice = 'הדפדפן הזה לא תומך בהתראות. באייפון צריך להוסיף את האתר למסך הבית ולפתוח אותו משם.';
+      render(); return;
+    }
+    var done = function (perm) {
+      if (perm !== 'granted') {
+        notice = 'ההתראות חסומות. אשר אותן בהגדרות האתר בדפדפן ונסה שוב.';
+        render(); return;
+      }
+      notifOn = true; store.set('notif', '1');
+      pushSubscribe().then(function (ok) {
+        pushOn = ok; store.set('push', ok ? '1' : '0');
+        notice = ok ? 'ההתראות פעילות, גם כשהדף סגור.' : 'ההתראות פעילות כל עוד הדף פתוח. התראות ברקע לא זמינות כרגע.';
+        render();
+      });
+    };
+    try {
+      var r = Notification.requestPermission(done);
+      if (r && r.then) r.then(done);
+    } catch (e) { done('denied'); }
+  }
+
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-f],[data-act]');
+    if (!el) return;
+    if (el.dataset.f) {
+      filter = (filter === el.dataset.f && el.dataset.f !== 'all') ? 'all' : el.dataset.f;
+      render(); return;
+    }
+    var a = el.dataset.act;
+    if (a === 'theme') toggleTheme();
+    else if (a === 'notif') toggleNotif();
+    else if (a === 'refresh') { error = false; load(); render(); }
+    else if (a === 'clear') { filter = 'all'; query = ''; $('q').value = ''; render(); }
+  });
+  $('q').addEventListener('input', function (e) { query = e.target.value; renderList(); });
+
+  /* ---------- start ---------- */
+  notifOn = store.get('notif') === '1' && 'Notification' in window && Notification.permission === 'granted';
+  pushOn = notifOn && store.get('push') === '1';
+  var snap = store.get('snap');
+  if (snap) {
+    try {
+      var o = JSON.parse(snap);
+      if (Date.now() - o.t < 12 * 3600 * 1000) {
+        prev = {};
+        o.list.forEach(function (p) { prev[pkey(p)] = p; });
+      }
+    } catch (e) { prev = null; }
+  }
+  render();
+  load();
+})();
+</script>
+</body>
+</html>
