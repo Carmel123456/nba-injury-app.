@@ -20,13 +20,16 @@ function fromBox(gameId,completed,s){
  row.tov=number(s.TO??s.TOV);
  const match=/^(\d+):([0-5]\d)$/.exec(s.MIN);
  row.minutes=match?Number(match[1])+Number(match[2])/60:number(s.MIN);
- if(!Object.values(s).some(v=>number(v)!==null))row.played=false;
+ if(!fields.some(k=>row[k]!=null))row.played=false;
+ for(const [made,attempts] of [['fgm','fga'],['fg3m','fg3a'],['ftm','fta']]){
+  if(row[made]!==null&&row[attempts]!==null&&row[made]>row[attempts])row[made]=row[attempts]=null;
+ }
  return row;
 }
 function scoreChanges(plays){
  const seen=new Set();let previous=null,changes=0;
  for(const p of plays){
-  if(!p.id||seen.has(p.id)||![p.homeScore,p.awayScore].every(n=>Number.isInteger(n)&&n>=0))continue;
+  if(!p?.id||seen.has(p.id)||![p.homeScore,p.awayScore].every(n=>Number.isInteger(n)&&n>=0))continue;
   seen.add(p.id);
   const lead=Math.sign(p.homeScore-p.awayScore);
   if(lead&&previous&&lead!==previous)changes++;

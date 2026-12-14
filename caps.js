@@ -94,7 +94,7 @@ function ranking(html,now=new Date()){
     players.push({name,team,salary,pct:/^\d+(\.\d+)?%$/.test(pct)?parseFloat(pct):null});
   }
   if(!players.length)throw Error('Salary ranking missing');
-  return {date,season,players:players.sort((a,b)=>b.salary-a.salary)};
+  return {date,season,observedAt:now.toISOString(),players:players.sort((a,b)=>b.salary-a.salary)};
 }
 let ranks;
 async function league(){

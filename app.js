@@ -158,6 +158,7 @@ const snap = readJson(SNAP_FILE, null);
 if (snap && Array.isArray(snap.list)) prev = new Map(snap.list.map((p) => [keyOf(p), p]));
 
 const missingOnce = new Set();
+const licensedResults=process.env.ARENA_RESULTS_ALLOWED==='1';
 const injuryTimeline=require('./engines/injury').timeline();
 let injuryPollError=null;
 let officialInjuryStatus={ok:false};
@@ -166,7 +167,7 @@ async function poll() {
     const r = await fetch(ESPN, { cache:'no-store', headers: { 'user-agent': 'nba-injury-app', 'cache-control':'no-cache' }, signal: AbortSignal.timeout(20000) });
     if (!r.ok) throw new Error('http ' + r.status);
     const raw = await r.json();
-    const report = process.env.NBA_REPORT_ALLOWED!=='0'
+    const report = process.env.NBA_REPORT_ALLOWED==='1'
       ? await sources.official(Object.keys(TEAMS)).catch(()=>null) : null;
     officialInjuryStatus={ok:!!report,rows:report?.rows.size||0,url:report?.url||null,checkedAt:Date.now()};
     sources.combine(raw,report);
@@ -193,7 +194,7 @@ async function poll() {
     const now = new Map(list.map((p) => [keyOf(p), p]));
     const fetchedAt=Date.now();
     cache={raw,t:fetchedAt};
-    injuryTimeline.observe(raw,fetchedAt);
+    if(licensedResults)injuryTimeline.observe(raw,fetchedAt);
     injuryPollError=null;
     if (prev) {
       for (const k of now.keys()) missingOnce.delete(k);
@@ -272,11 +273,17 @@ app.get('/api/arena/draft-assets/:team', async (req,res)=>{
   try{
     if(!dbUrl||!dbKey)throw Error('Missing configuration');
     const url=dbUrl.replace(/\/$/,'')+'/rest/v1/arena_draft_assets?select=*&holder_team=eq.'+encodeURIComponent(team)+'&status=eq.verified&limit=500';
-    const response=await fetch(url,{headers:{apikey:dbKey},signal:AbortSignal.timeout(8000)});
+    const response=await fetch(url,{redirect:'error',headers:{apikey:dbKey},signal:AbortSignal.timeout(8000)});
     if(!response.ok)throw Error('Database unavailable');
     const rows=await response.json();
     if(!Array.isArray(rows)||rows.length>=500)throw Error('Incomplete inventory');
-    res.json({team,assets:draftLedger.inventory(rows,team),coverage:'partial',fullCbaValidated:false});
+    const assets=draftLedger.inventory(rows,team).map(a=>({
+      id:a.id,kind:a.kind,draft_year:a.draft_year,round:a.round,original_team:a.original_team,
+      holder_team:a.holder_team,status:a.status,verified_at:a.verified_at,source_date:a.source_date,source_url:a.source_url,
+      terms:{underlying_picks:a.terms.underlying_picks,transferable:a.terms.transferable===true,conditions:a.terms.conditions},
+      schemaVersion:1,observedAt:a.verified_at,effectiveAt:a.source_date,verification:a.status,source:a.source_url
+    }));
+    res.json({team,assets,coverage:'partial',fullCbaValidated:false});
   }catch{res.status(503).json({error:'Draft inventory unavailable'});}
 });
 const sendFile = (name) => (req, res) => res.sendFile(path.join(__dirname, name));
@@ -1002,12 +1009,13 @@ app.get('/api/boxscore/:id',async(req,res)=>{
     const players=(box.players||[]).map(t=>({team:t.team,groups:(t.statistics||[]).map(g=>({labels:g.labels||[],names:g.names||[],players:(g.athletes||[]).map(p=>({athlete:p.athlete,starter:p.starter,didNotPlay:p.didNotPlay,reason:p.reason||'',stats:p.didNotPlay?null:enrichBox(g.labels||[],p.stats||[])})),totals:enrichBox(g.labels||[],g.totals||[])}))}));
     const completed=j.header?.competitions?.[0]?.status?.type?.completed===true;
     const engineStats=require("./engines/stats");
-    for(const team of players)for(const group of team.groups)for(const p of group.players){
-      playerHistory.record(p.athlete?.id,engineStats.fromBox(id,completed,p.stats));
-      p.calculated=engineStats.aggregate([engineStats.fromBox(id,completed,p.stats)]);
+    if(licensedResults)for(const team of players)for(const group of team.groups)for(const p of group.players){
+      const normalized=engineStats.fromBox(id,completed,p.stats);
+      playerHistory.record(p.athlete?.id,normalized);
+      p.calculated=engineStats.aggregate([normalized]);
     }
     res.set('Cache-Control','no-store');
-    res.json({id,flow:engineStats.scoreChanges(j.plays||[]),updatedAt:centerCache.get('game:'+id)?.time,header:j.header||null,teams:box.teams||[],players,leaders:j.leaders||[],plays:j.plays||[],gameInfo:j.gameInfo||null,videos:(j.videos||[]).map(v=>video54(v)).filter(Boolean),source:'ESPN'});
+    res.json({id,flow:licensedResults?engineStats.scoreChanges(j.plays||[]):undefined,updatedAt:centerCache.get('game:'+id)?.time,header:j.header||null,teams:box.teams||[],players,leaders:j.leaders||[],plays:j.plays||[],gameInfo:j.gameInfo||null,videos:(j.videos||[]).map(v=>video54(v)).filter(Boolean),source:'ESPN'});
   }catch(e){console.error('Boxscore:',e.message);res.status(503).json({error:'Boxscore unavailable'});}
 });
 app.get('/api/player-profile/:id',async(req,res)=>{
@@ -1030,7 +1038,10 @@ app.get('/api/arena/team/:id',async(req,res)=>{const id=req.params.id;if(!/^\d{1
 
 /* Arena 5: live and news */
 app.get('/api/arena/live', async(req,res)=>{
- try {const days=await Promise.all([loadSchedule(scheduleDay(-1)),loadSchedule(scheduleDay(0)),loadSchedule(scheduleDay(1))]);const games=[...new Map(days.flat().filter(g=>g.state==='in').map(g=>[g.id,g])).values()];res.set('Cache-Control','no-store');res.json({games});}catch(e){res.status(503).json({error:'Live unavailable'});}
+ try {
+  const data=await require('./engines/live').snapshot([-1,0,1].map(scheduleDay),loadSchedule,day=>scheduleCache.get(day)?.time);
+  res.set('Cache-Control','no-store');res.json(data);
+ }catch(e){res.status(503).json({error:'Live unavailable'});}
 });
 app.get('/api/arena/news',async(req,res)=>{
  try {const d=await centerFetch('arena:news',arenaBase+'news?limit=20',300000);const articles=(d.articles||[]).map(x=>({title:x.headline||'',description:x.description||'',published:x.published||'',url:x.links?.web?.href||'',source:'ESPN'})).filter(x=>x.title&&/^https:\/\/(www\.)?espn\.com\//i.test(x.url));res.json({articles});}catch(e){res.status(503).json({error:'News unavailable'});}
@@ -1044,7 +1055,7 @@ async function getDirectory51(){
  if(directoryTask51)return directoryTask51;
  directoryTask51=(async()=>{const d=await centerFetch('arena:teams',arenaBase+'teams?limit=40',3600000);const teams=(d.sports?.[0]?.leagues?.[0]?.teams||[]).map(x=>x.team);const players=[];let failed=0;
  for(let i=0;i<teams.length;i+=4){await Promise.all(teams.slice(i,i+4).map(async t=>{try{const r=await centerFetch('arena:teams/'+t.id+'/roster',arenaBase+'teams/'+t.id+'/roster',3600000);for(const x of (r.athletes||[]).flatMap(x=>x.items||[x]))if(x.id)players.push({id:String(x.id),name:x.displayName||x.fullName||'',team:t.displayName,teamId:String(t.id),position:x.position?.abbreviation||''});}catch(e){failed++;}}));}
- if(!players.length)throw Error('No roster data');const result={time:Date.now(),players,teams:teams.map(t=>({id:String(t.id),name:t.displayName})),partial:failed>0||teams.length<30};result.players=playerHistory.observe(result);if(!result.partial)directory51=result;return result;})();try{return await directoryTask51;}finally{directoryTask51=null;}}
+ if(!players.length)throw Error('No roster data');const result={time:Date.now(),players,teams:teams.map(t=>({id:String(t.id),name:t.displayName})),partial:failed>0||teams.length<30};if(licensedResults)result.players=playerHistory.observe(result);if(!result.partial)directory51=result;return result;})();try{return await directoryTask51;}finally{directoryTask51=null;}}
 app.get('/api/arena/directory',async(req,res)=>{try{res.json(await getDirectory51());}catch(e){res.status(503).json({error:'Directory unavailable'});}});
 /* 5.2 persistent Hebrew newsroom */
 let newsBusy52=false, newsModel52=null, newsError52='pending';
@@ -1105,7 +1116,7 @@ app.get('/api/arena/news-he',async(req,res)=>{
     articles.set(url,{...original,...articles.get(url),image:image||articles.get(url)?.image||null,teams:tags('team'),players:tags('athlete'),topics:tags('topic')});
   }
   if(!articles.size&&live.status==='rejected')return res.status(503).json({error:'News unavailable'});
-  res.json({digest:digest?.day===scheduleDay(0)?digest:null,articles:[...articles.values()].filter(a=>a.category!=='low_priority').sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)),updatedAt:centerCache.get('news52:espn')?.time});
+  res.json({digest:digest?.day===scheduleDay(0)?digest:null,articles:require('./engines/news').dedupe([...articles.values()],safe,Date.now()).filter(a=>a.category!=='low_priority').sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)),updatedAt:centerCache.get('news52:espn')?.time});
 });
 /* NBA official league leaders fallback, no fabricated rankings */
 let leaders52=null, leadersTask60=null;
@@ -1478,10 +1489,32 @@ app.get('/api/portrait/:id',async(req,res)=>{
 
 app.get('/trade-rules.js',(_req,res)=>res.sendFile(path.join(__dirname,'engines/trade.js')));
 app.get('/api/engines/injuries/:id',(req,res)=>{
+ if(!licensedResults)return res.sendStatus(403);
  if(!/^\d{1,12}$/.test(req.params.id))return res.sendStatus(400);
  res.json({coverage:'observed_changes_only',failedAt:injuryPollError,observedAt:cache?.t||null,changes:injuryTimeline.history(req.params.id)});
 });
 app.get('/api/engines/players/:id',(req,res)=>{
+ if(!licensedResults)return res.sendStatus(403);
  if(!/^\d{1,12}$/.test(req.params.id))return res.sendStatus(400);
  res.json(playerHistory.summary(req.params.id));
 });
+const {insights}=require('./engines/intelligence');
+const analytics=insights();
+
+app.get('/api/engines/salary',async(_req,res)=>{
+ try{
+  const d=await salarySource.league();
+  res.json(require('./engines/salary-archive').summary(d));
+ }catch{res.sendStatus(503);}
+});
+app.get('/api/engines/results',async(_req,res)=>{
+ if(!licensedResults)return res.status(403).json({error:'Source permission required'});
+ try{res.json(analytics.season(await seasonSource.season(seasonEnd(),2,arenaBase)));}
+ catch{res.sendStatus(503);}
+});
+app.get('/api/engines/archive/:team',(req,res)=>{
+ if(!licensedResults)return res.sendStatus(403);
+ if(!/^\d{1,3}$/.test(req.params.team))return res.sendStatus(400);
+ res.json({history:analytics.history(req.params.team),usage:analytics.usage()});
+});
+app.get('/api/engines/status',(_req,res)=>res.json({results:licensedResults,reads:centerReader.metrics(),archive:analytics.usage()}));

@@ -72,3 +72,44 @@ test('bounded archive counts UTF-8 bytes and expires duplicate writes',()=>{
  assert.ok(a.write(f));assert.ok(!a.write(f));assert.equal(a.usage().bytes,Buffer.byteLength(JSON.stringify(f)));
  a.write({...f,id:'y'});assert.equal(a.usage().evicted,1);t=2;assert.equal(a.read().length,0);
 });
+test('story tracking variants deduplicate without granting publication rights',()=>{
+ const {dedupe,publishable}=require('./news');
+ const a={url:'https://example.com/a',source:'test',published:'2026-10-01'};
+ const d=dedupe([a,{...a,url:a.url+'?utm_campaign=test'},{...a,published:'bad'}],()=>true,Date.parse(a.published));
+ assert.equal(d.length,1);assert.equal(publishable(d,new Set(['test'])).length,0);
+});
+test('concentration counts known salaries once and suppresses short samples',()=>{
+ const {concentration,insights}=require('./intelligence');
+ const players=[1,2,3,4,4].map(salary=>({team:'a',salary,name:String(salary)}));
+ assert.equal(concentration(players)[0].topThree,.9);
+ assert.equal(concentration(players.slice(0,2))[0].topThree,null);
+ const i=insights();assert.equal(i.season({year:2027,games:[],updatedAt:10,missing:[],skipped:0}).coverage,'partial');
+ assert.equal(i.usage().count,0);
+});
+test('failed scoreboard dates stay partial and newer final beats stale live',async()=>{
+ const {snapshot}=require('./live');
+ const result=await snapshot([1,2,3],async i=>{
+  if(i===3)throw Error();
+  return [{id:'1',state:i===1?'in':'post'}];
+ },i=>i,()=>100000);
+ assert.equal(result.coverage,'partial');assert.equal(result.stale,true);assert.deepEqual(result.games,[]);
+ await assert.rejects(snapshot([1],async()=>{throw Error();},()=>0));
+});
+test('archive RPC is opt-in, sends only the payload and rejects redirects',async t=>{
+ const {save}=require('./salary-archive');
+ await assert.rejects(save({},{}));
+ const env={ARENA_ARCHIVE_WRITE:'1',SUPABASE_SECRET_KEY:'fixture',SUPABASE_URL:'https://test.supabase.co'};
+ await assert.rejects(save({},{...env,SUPABASE_URL:'https://test.supabase.co.example.org'}));
+ t.mock.method(global,'fetch',async(url,options)=>{
+  assert.equal(url.pathname,'/rest/v1/rpc/arena_save_salary_daily');
+  assert.equal(options.redirect,'error');assert.deepEqual(JSON.parse(options.body),{payload:{}});
+  return Response.json(1);
+ });
+ assert.equal(await save({},env),1);
+});
+test('cancelled games do not count and impossible shooting stays unknown',()=>{
+ const {table}=require('./standings');
+ const {fromBox}=require('./stats');
+ assert.equal(table([{type:2,status:'CANCELED'}]).rows.length,0);
+ assert.equal(fromBox('1',true,{FGM:4,FGA:3}).fgm,null);
+});

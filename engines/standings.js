@@ -17,11 +17,13 @@ function standings(teams,games){
 module.exports={standings};
 function table(games){
  const ids=new Set(),results=[],seen=new Set(),remaining=new Map(),names=new Map();
+ let skipped=0;
  const score=v=>/^\d+$/.test(String(v))?Number(v):null;
  for(const g of games){
-  if(g.type!==2||!g.id||seen.has(g.id))continue;
+  if(g?.type!==2||/CANCEL/.test(g.status))continue;
+  if(!g.id||seen.has(g.id)||!Array.isArray(g.teams)){skipped++;continue;}
   const h=g.teams.find(t=>t.side==='home'),a=g.teams.find(t=>t.side==='away');
-  if(!h?.id||!a?.id||a.id===h.id)continue;
+  if(!h?.id||!a?.id||a.id===h.id){skipped++;continue;}
   seen.add(g.id);
   for(const t of [h,a]){
    ids.add(t.id);names.set(t.id,t.name);
@@ -30,11 +32,12 @@ function table(games){
   results.push({id:g.id,home:h.id,away:a.id,completed:g.completed,homeScore:score(h.score),awayScore:score(a.score)});
  }
  const result=standings([...ids],results);
+ result.rejected+=skipped;
  for(const r of result.rows){
   r.name=names.get(r.id);r.remaining=remaining.get(r.id)||0;r.maxWins=r.wins+r.remaining;
   const linked=result.rows.filter(x=>x.pct!==null&&x.pct===r.pct);
   r.headToHead=null;
-  if(linked.length!==2)continue;
+  if(result.rejected||linked.length!==2)continue;
   const pair=linked.map(x=>x.id);
   const meetings=results.filter(g=>pair.includes(g.home)&&pair.includes(g.away));
   const direct=standings(pair,meetings);

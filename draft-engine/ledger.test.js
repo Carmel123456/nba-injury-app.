@@ -18,3 +18,7 @@ test('swap rank and rollover boundary require evidence',()=>{
  assert.equal(resolveRight(asset,{[a]:5}).key,c);
  assert.equal(resolveRight(asset,{[a]:6}).key,a);
 });
+test('reject future verification and credentialed links',()=>{
+ assert.equal(validateAsset({...pick,verified_at:'2100-12-01'}),false);
+ assert.equal(validateAsset({...pick,source_url:'https://test@example.com'}),false);
+});

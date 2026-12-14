@@ -310,3 +310,11 @@ html body .injury-player-link{color:var(--ink);text-decoration:underline;text-de
 @media(max-width:620px){.dealBoardTeams{grid-template-columns:repeat(2,minmax(0,1fr))}.dealBoardTeam{padding:10px}.dealBoardTeam header{gap:5px;font-size:13px}.dealBoardTeam header img{width:28px;height:28px}.dealPlayer{flex-wrap:wrap}.dealPlayer bdi{width:100%;text-align:end}.dealBoardTeam:nth-child(3){grid-column:1/-1;border-top:1px solid var(--line)}.dealMoney{font-size:11px}.dealBoardHeader{padding:12px}.dealBoardHeader>strong{font-size:16px}}
 
 .tradePickEditor{border:1px solid var(--line);border-radius:8px;padding:12px;margin:0 0 16px}.tradePickEditor summary{font-weight:700;cursor:pointer;padding:4px}.tradePickFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.tradePickFields select,.tradePickFields button{min-width:0;min-height:42px;width:100%}.dealPick small{display:block;font-size:11px;line-height:1.4}.dealPick button{font-size:11px;padding:5px;background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:4px}.dealPick{background:var(--bg);padding:8px 4px}.tradePickEditor #pickError{font-size:12px;color:var(--muted)}
+.insights meter{display:block;width:100%;height:9px;accent-color:#369ccc}
+.insights .archive .btn[aria-pressed=true]{background:#a3162b;color:white}
+.insights #inventoryTeam{width:100%;padding:12px;background:var(--surface);color:var(--ink)}
+.insights #insightBody{min-width:0}
+#center-dialog .insights .center-table :is(th,td):first-child{min-width:0;white-space:normal;width:32%;max-width:36vw}
+#center-dialog .insights .team-logo{width:25px;margin-inline-end:6px;vertical-align:middle}
+.insights .center-scroll{max-height:61dvh}
+.insights .center-scroll th{position:sticky;top:0;z-index:1}

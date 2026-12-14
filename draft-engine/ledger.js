@@ -12,7 +12,8 @@ function validateAsset(a){
  if(!a||typeof a.id!=='string'||!a.id||!TEAMS.has(a.original_team)||!TEAMS.has(a.holder_team))return false;
  if(!Number.isInteger(a.draft_year)||a.draft_year<2027||a.draft_year>2100||![1,2].includes(a.round)||!['pick','swap','conditional'].includes(a.kind))return false;
  if(a.status!=='verified'||!Number.isFinite(Date.parse(a.verified_at))||!Number.isFinite(Date.parse(a.source_date)))return false;
- try{if(new URL(a.source_url).protocol!=='https:')return false;}catch{return false;}
+ if(Date.parse(a.source_date)>Date.parse(a.verified_at)||Date.parse(a.verified_at)>Date.now())return false;
+ try{const u=new URL(a.source_url);if(u.protocol!=='https:'||u.username||u.password)return false;}catch{return false;}
  if(!a.terms||typeof a.terms!=='object'||Array.isArray(a.terms))return false;
  const keys=underlying(a);
  if(!Array.isArray(keys)||!keys.length||!keys.every(validPickKey)||new Set(keys).size!==keys.length)return false;
