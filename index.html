@@ -2892,16 +2892,16 @@ function tradeView(){
     target.innerHTML=rows.map(p=>{
       const pay=matching(leaguePay,p.name,team),sheet=sheets.get(team),entry=matching(sheet?.roster||[],p.name,team);
       const picked=trade51.some(x=>x.id===p.id);
-      return '<div class="benchRow">'+portrait(p.id)+'<div><button class="who" data-profile="'+p.id+'">'+esc(p.name)+'</button><small>'+esc(pay?usd(pay.salary):entry?.salaries[0]?.value||'—')+' · '+esc(p.position)+'</small>'+
+      return '<div class="benchRow">'+portrait(p.id)+'<div><button class="who" data-profile="'+p.id+'">'+esc(translatedName(p.name,p.id))+'</button><small>'+esc(pay?usd(pay.salary):entry?.salaries[0]?.value||'—')+' · '+esc(p.position)+'</small>'+
         (entry?'<details><summary>'+bi('חוזה','Contract')+'</summary>'+entry.salaries.map((x,j)=>'<div dir="ltr">'+esc(sheet.years[j]+' '+x.value+' '+x.tag)+'</div>').join('')+'</details>':'')+'</div><button aria-label="'+esc(p.name)+'" data-deal="'+p.id+'" aria-pressed="'+picked+'">'+(picked?'−':'+')+'</button></div>';
     }).join('')||bi('אין שחקנים זמינים','No available players');
   }
   function totals(){
     if(seq!==centerSeq)return;
     const chosen=tradeSlots.filter(Boolean);
-    for(const p of trade51)if(!chosen.includes(destinations.get(p.id)))destinations.set(p.id,chosen.find(t=>t!==canonicalTeam(p.team)));
+    for(const p of trade51)if(!chosen.includes(destinations.get(p.id))||destinations.get(p.id)===canonicalTeam(p.team))destinations.set(p.id,chosen.find(t=>t!==canonicalTeam(p.team)));
     const sum=rows=>{
-      const values=rows.map(p=>matching(leaguePay,p.name,canonicalTeam(p.team))?.salary);
+      const values=rows.map(p=>{const team=canonicalTeam(p.team),pay=matching(leaguePay,p.name,team)?.salary;if(Number.isFinite(pay))return pay;const entry=matching(sheets.get(team)?.roster||[],p.name,team);return amount(entry?.salaries?.[0]?.value);});
       return values.every(Number.isFinite)?values.reduce((a,b)=>a+b,0):null;
     };
     const fmt=n=>n==null?'—':usd(n);
@@ -2915,7 +2915,7 @@ function tradeView(){
         leaving.map(p=>'<div class="route">'+esc(p.name)+'<select aria-label="'+esc(p.name)+'" data-destination="'+p.id+'">'+chosen.filter(t=>t!==team).map(t=>'<option value="'+esc(t)+'" '+(destinations.get(p.id)===t?'selected':'')+'>'+esc(teamName(t))+'</option>').join('')+'</select></div>').join('');
     });
     $('dealNotice').innerHTML=moneySource()+' · '+bi('הערכות בלבד. מקף מציין מידע חסר. מרווחי הספים לפני העסקה.','Estimates only. A dash means missing data. Apron room is pre-trade.')+
-      (sum(trade51)==null?'<p>'+bi('חסר שכר מאומת. לא ניתן להשלים את ההשוואה.','Missing salaries prevent full comparison.')+'</p>':'');
+      (chosen.length<2?'<p>'+bi('בחרו לפחות שתי קבוצות כדי להשלים עסקה','Choose at least two teams to complete a trade')+'</p>':'')+(sum(trade51)==null?'<p>'+bi('חסר שכר מאומת. לא ניתן להשלים את ההשוואה.','Missing salaries prevent full comparison.')+'</p>':'');
     tradeRender51();
   }
   $('dealTeams').onchange=e=>{if(e.target.dataset.destination){destinations.set(e.target.dataset.destination,e.target.value);totals();}};
@@ -2923,7 +2923,7 @@ function tradeView(){
     const b=e.target.closest('[data-deal]');if(!b)return;
     const id=b.dataset.deal;
     if(trade51.some(p=>p.id===id))trade51=trade51.filter(p=>p.id!==id);
-    else if(trade51.length<10)trade51.push(directoryUI51.players.find(p=>p.id===id));
+    else if(trade51.length<10){const player=directoryUI51?.players.find(p=>p.id===id);if(!player)return;trade51.push(player);}
     else{$('dealNotice').textContent=bi('עד עשרה שחקנים','Maximum ten players');return;}
     b.setAttribute('aria-pressed',trade51.some(p=>p.id===id));b.textContent=b.getAttribute('aria-pressed')==='true'?'−':'+';
     totals();
