@@ -1044,7 +1044,8 @@ app.get('/api/arena/news-he',async(req,res)=>{
     const url=href.split('?')[0];
     const tags=type=>(x.categories||[]).filter(c=>c.type===type&&c.description).map(c=>c.description);
     const original={url,source:'ESPN',reporter:x.byline,published:x.published||'',originalTitle:x.headline};
-    articles.set(url,{...original,...articles.get(url),teams:tags('team'),players:tags('athlete'),topics:tags('topic')});
+    const image=(x.images||[]).filter(i=>typeof i.url==='string'&&/^https:\/\/(?:[a-z0-9-]+\.)*(?:espncdn\.com|espn\.com)\//i.test(i.url)).sort((a,b)=>(Number(b.width)||0)-(Number(a.width)||0))[0]?.url;
+    articles.set(url,{...original,...articles.get(url),image:image||articles.get(url)?.image||null,teams:tags('team'),players:tags('athlete'),topics:tags('topic')});
   }
   if(!articles.size&&live.status==='rejected')return res.status(503).json({error:'News unavailable'});
   res.json({digest:digest?.day===scheduleDay(0)?digest:null,articles:[...articles.values()].sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)),updatedAt:centerCache.get('news52:espn')?.time});
