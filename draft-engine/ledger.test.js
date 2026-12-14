@@ -1,0 +1,10 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {validateAsset,inventory,assessTransfers}=require('./ledger');
+const pick={id:'fixture-a',draft_year:2027,round:1,kind:'pick',original_team:'DEN',holder_team:'OKC',source_url:'https://example.com/fixture',source_date:'2026-12-01',verified_at:'2026-12-02T00:00:00Z',status:'verified',terms:{underlying_picks:['2027:1:DEN'],transferable:true}};
+test('verified fixture is listed only for holder',()=>{assert.equal(inventory([pick],'OKC').length,1);assert.equal(inventory([pick],'DEN').length,0)});
+test('pending and duplicate records are excluded',()=>{assert.equal(inventory([{...pick,status:'pending'}],'OKC').length,0);assert.equal(inventory([pick,pick],'OKC').length,0)});
+test('invalid underlying identity rejected',()=>assert.equal(validateAsset({...pick,terms:{underlying_picks:['2028:1:DEN']}}),false));
+test('overlapping swap and pick cannot be transferred together',()=>{const swap={...pick,id:'fixture-b',kind:'swap',terms:{underlying_picks:['2027:1:DEN','2027:1:OKC'],conditions:'Synthetic test only'}};assert.equal(assessTransfers([pick,swap],[{id:pick.id,from:'OKC',to:'BOS'},{id:swap.id,from:'OKC',to:'BOS'}]).status,'rejected')});
+test('first round transfer never claims full legality',()=>assert.equal(assessTransfers([pick],[{id:pick.id,from:'OKC',to:'BOS'}]).fullCbaValidated,false));
