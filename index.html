@@ -2176,7 +2176,7 @@ function gamesHTML(){
 for(const g of data){if(teamFilter&&!g.teams.some(t=>canonicalTeam(t.name)===teamFilter))continue;const teams=(g.teams||[]).slice().sort((a,b)=>Number(a.side==='home')-Number(b.side==='home'));html+='<article class="game-card"><div class="muted '+(g.state==='in'?'game-live':'')+'">'+esc((g.local||'TBD')+' · '+(g.tbd?'TBD':new Date(g.date).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}))+' · '+gameStatus(g))+'</div>';
 for(const team of teams){const name=canonicalTeam(team.name),fav=gameFavorites.includes(name);html+='<div class="game-team">'+teamLogo(name)+'<strong>'+esc(teamName(name))+' <small class="muted">'+esc(gw(team.side))+'</small></strong>'+(g.state==='pre'?'':'<span class="game-score">'+esc(team.score??'—')+'</span>')+'<button class="favorite '+(fav?'active':'')+'" data-game-favorite="'+esc(name)+'" aria-label="'+esc(gw('favorite')+' '+teamName(name))+'" aria-pressed="'+fav+'">'+(fav?'★':'☆')+'</button></div>';}
 html+='<details data-game-details="'+esc(g.id)+'" '+(gameOpen.has(g.id)?'open':'')+'><summary>'+esc(gw('injuries'))+' · '+bi('דוח נוכחי בלבד','Current report only')+'</summary><div class="game-injuries">';
-for(const team of teams){const name=canonicalTeam(team.name),rows=players.filter(p=>canonicalTeam(p.team)===name).sort((a,b)=>STATUS.indexOf(bucket(a))-STATUS.indexOf(bucket(b)));html+='<div><strong>'+esc(teamName(name))+'</strong> · '+(lastUpdated?rows.length:'—')+(rows.length?'<ul>'+rows.map(p=>'<li><button data-card="'+esc(playerKey(p))+'">'+esc(translatedName(p.name,p.athleteId))+'</button> · '+esc(p.status==='Available'?bi('זמין','Available'):t(p.k))+' · '+esc(t('return')+' (ESPN) '+returnInfo(p.back).date+' · '+returnInfo(p.back).note)+'</li>').join('')+'</ul>':'<p class="muted">'+esc(lastUpdated?gw('none'):t('loading'))+'</p>')+'</div>';}
+for(const team of teams){const name=canonicalTeam(team.name),rows=players.filter(p=>canonicalTeam(p.team)===name).sort((a,b)=>STATUS.indexOf(bucket(a))-STATUS.indexOf(bucket(b)));html+='<div><strong>'+esc(teamName(name))+'</strong> · '+(lastUpdated?rows.length:'—')+(rows.length?'<ul>'+rows.map(p=>'<li><button class="injury-player-link" data-card="'+esc(playerKey(p))+'">'+esc(translatedName(p.name,p.athleteId))+'</button> · '+esc(p.status==='Available'?bi('זמין','Available'):t(p.k))+' · '+esc(t('return')+' (ESPN) '+returnInfo(p.back).date+' · '+returnInfo(p.back).note)+'</li>').join('')+'</ul>':'<p class="muted">'+esc(lastUpdated?gw('none'):t('loading'))+'</p>')+'</div>';}
 html+='</div></details><button class="btn" data-boxscore="'+esc(g.id)+'">'+esc(lang==='he'?'בוקס סקור וסטטיסטיקות':'Box score & statistics')+'</button></article>';}
 return html+pager;}
 function calendarChange(mode,value){
@@ -3039,7 +3039,19 @@ document.addEventListener('click',e=>{
     if(p){
       const game=centerGame;
       arenaStart(t('injuries'));
-      cc.innerHTML=(game?'<button class="btn" data-boxscore="'+esc(game)+'">חזרה למשחק</button>':'')+playerHTML(p);
+      cc.innerHTML=(game?'<button class="btn" data-boxscore="'+esc(game)+'">'+bi('חזרה למשחק','Back to game')+'</button>':'')+playerHTML(p)+'<section id="injuryGameStats"></section>';
+      const target=$('injuryGameStats'),id=String(p.athleteId||'');
+      if(/^\d+$/.test(id)){
+        target.textContent=t('loading');
+        arenaGet('player-profile/'+id).then(d=>{
+          if(!target.isConnected)return;
+          const splits=d.statistics?.splits||[];
+          target.innerHTML='<h3>'+bi('סטטיסטיקות שחקן','Player statistics')+'</h3>'+ (splits.length?splits.map(split=>{
+            const vals=split.values||Object.fromEntries((d.statistics.labels||[]).map((k,i)=>[k,split.stats?.[i]]));
+            return '<h4>'+esc(split.displayName==='Career'?bi('קריירה','Career'):split.displayName==='Regular Season'?bi('עונה סדירה','Regular season'):split.displayName||'')+'</h4><div class="tiles">'+Object.entries(vals).map(([k,v])=>'<div class="tile"><b>'+esc(v??'—')+'</b>'+esc(statLabel(k))+'</div>').join('')+'</div>';
+          }).join(''):'<p>'+bi('אין סטטיסטיקות זמינות','Statistics unavailable')+'</p>');
+        }).catch(()=>{if(target.isConnected)target.textContent=bi('לא ניתן לטעון סטטיסטיקות כרגע','Statistics unavailable');});
+      }
     }
   }else{
     e.preventDefault();
