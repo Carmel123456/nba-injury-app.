@@ -159,14 +159,17 @@ if (snap && Array.isArray(snap.list)) prev = new Map(snap.list.map((p) => [keyOf
 
 const missingOnce = new Set();
 let injuryPollError=null;
+let officialInjuryStatus={ok:false};
 async function poll() {
   try {
     const r = await fetch(ESPN, { cache:'no-store', headers: { 'user-agent': 'nba-injury-app', 'cache-control':'no-cache' }, signal: AbortSignal.timeout(20000) });
     if (!r.ok) throw new Error('http ' + r.status);
     const raw = await r.json();
-    const report = process.env.NBA_REPORT_ALLOWED==='1'
+    const report = process.env.NBA_REPORT_ALLOWED!=='0'
       ? await sources.official(Object.keys(TEAMS)).catch(()=>null) : null;
+    officialInjuryStatus={ok:!!report,rows:report?.rows.size||0,url:report?.url||null,checkedAt:Date.now()};
     sources.combine(raw,report);
+    officialInjuryStatus.matched=(raw.injuries||[]).reduce((n,t)=>n+(t.injuries||[]).filter(i=>i.report).length,0);
     const list = normalize(raw);
     if (!list.length) throw new Error('empty report');
     const now = new Map(list.map((p) => [keyOf(p), p]));
@@ -192,6 +195,7 @@ async function poll() {
 const app = express();
 app.use(express.json({ limit: '32kb' }));
 
+app.get('/api/injury-source-status', (req,res)=>res.json({official:officialInjuryStatus,espn:{fetchedAt:cache?.t||null,pollFailedAt:injuryPollError}}));
 app.get('/api/injuries', (req, res) => {
   if (!cache) return res.status(503).json({ error: 'report not loaded yet' });
   res.set('Cache-Control', 'no-store');
