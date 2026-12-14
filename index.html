@@ -2488,12 +2488,36 @@ function age(a){
   const minutes=Math.max(0,Math.floor((Date.now()-time)/60000));
   return minutes>=1440?gameDateLabel(a.published.slice(0,10)):new Intl.RelativeTimeFormat(lang==='he'?'he':'en',{numeric:'auto'}).format(minutes<60?-minutes:-Math.floor(minutes/60),minutes<60?'minute':'hour');
 }
+// ARENA News Engine v1: deterministic editorial ranking, no extra API calls.
+function arenaNewsRank(list,now=Date.now()){
+  const ranked=list.map(a=>{
+    const hours=Math.max(0,(now-Date.parse(a.published))/3600000);
+    const title=String(a.originalTitle||a.titleHe||'');
+    const content=title+' '+String(a.descriptionHe||'');
+    const major=/blockbuster|season.ending|torn acl|achilles tear|championship|historic record|טרייד ענק|גמר ה|סיים את העונה|קרע בגיד|שיא היסטורי/i.test(content);
+    const event=/trade|injur|out for|suspend|signs|record|playoff|טרייד|פציע|ייעדר|השעי|חתם|שיא|פלייאוף/i.test(content);
+    const star=/don[cč]i[cć]|joki[cć]|wembanyama|lebron|curry|giannis|דונצ|יוקיץ|וומבניאמה|לברון|קרי|יאניס/i.test(content);
+    const rumor=/rumou?r|could|might|שמועה|עשוי|ייתכן/i.test(title);
+    const importance=major?35:event?27:14;
+    const impact=major?15:event?11:5;
+    const interest=star?15:8;
+    const ttl=major?12:event?6:3;
+    const score=importance+impact+interest+10+25*Math.max(0,1-hours/ttl)-(rumor?5:0);
+    const words=new Set(title.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu,' ').split(/\s+/).filter(w=>w.length>3));
+    return {a,hours,ttl,score,words};
+  }).filter(x=>Number.isFinite(x.hours)&&x.hours<=x.ttl).sort((a,b)=>b.score-a.score||a.hours-b.hours);
+  const selected=[];
+  for(const x of ranked){
+    if(selected.some(y=>{const common=[...x.words].filter(w=>y.words.has(w)).length;return common>=3&&common/Math.max(1,Math.min(x.words.size,y.words.size))>=0.7;}))continue;
+    selected.push(x);
+  }
+  return selected.map(x=>x.a);
+}
 function feature(){
   const list=newsItems();
   if(!list.length)return {html:feed(newsKey)?'<p class="quiet">'+bi('אין כתבות זמינות כרגע','No current stories')+'</p>':waiting(newsKey)};
-  const choices=list.filter(a=>photo(a)&&Date.now()-Date.parse(a.published)<86400000)
-    .sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)).slice(0,4);
-  if(!choices.length)choices.push(...list.slice(0,4));
+  const choices=arenaNewsRank(list).slice(0,4);
+  if(!choices.length)return {html:'<p class="quiet">'+bi('אין כותרות עדכניות כרגע','No fresh headlines right now')+'</p>'};
   const a=choices[slide%choices.length],src=photo(a)||'/editorial/court.jpg';
   return {a,html:'<div class="storyText"><span class="kicker">'+bi('ראשי','FEATURE')+'</span><h2 dir="auto">'+esc(newsTitle(a))+'</h2><p dir="auto">'+esc((lang==='he'&&/[\u0590-\u05ff]/.test(a.descriptionHe||'')&&a.descriptionHe)||['ESPN',a.reporter,age(a)].filter(Boolean).join(' · '))+'</p><a class="read" target="_blank" rel="noopener" href="'+esc(a.url)+'">'+bi('לכתבה המלאה','Read article')+' <span>→</span></a></div>'+
     '<div class="photo">'+(src?'<img fetchpriority="high" decoding="async" '+(src.startsWith('/editorial/')&&src.includes('1920')?'srcset="'+esc(src.replace('1920','960'))+' 960w, '+esc(src)+' 1920w" sizes="(max-width: 620px) 60vw, 52vw"':'')+' class="leadPhoto" alt="" onerror="this.onerror=null;this.removeAttribute(&quot;srcset&quot;);this.src=&quot;/editorial/court.jpg&quot;" src="'+esc(src)+'">':'<img alt="" src="/icon-192.png">')+
