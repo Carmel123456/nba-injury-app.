@@ -249,3 +249,14 @@ html body #center-dialog .menuList :is(button,a){display:flex;align-items:center
  #center-dialog #payBody td bdi{font-size:12px}
 }
 #center-dialog #payBody .center-table :is(th,td):first-child{min-width:0;width:3ch}
+
+/* Quiet, accessible dismiss controls; no boxed mouse focus. */
+html body #center-dialog #center-close,html body #injury-dialog #injury-dialog-close,html body #drawer .dismiss{
+  appearance:none;background:transparent!important;border:0!important;box-shadow:none!important;
+  color:var(--muted);font-size:20px;font-weight:400;line-height:1;
+  width:44px;height:44px;min-width:44px;min-height:44px;padding:0!important;
+  display:grid;place-items:center;border-radius:50%!important;
+}
+html body :is(#center-close,#injury-dialog-close,#drawer .dismiss):hover{background:var(--raised)!important;color:var(--ink)}
+html body :is(#center-close,#injury-dialog-close,#drawer .dismiss):focus:not(:focus-visible){outline:none!important}
+html body :is(#center-close,#injury-dialog-close,#drawer .dismiss):focus-visible{outline:2px solid var(--muted)!important;outline-offset:-5px}
