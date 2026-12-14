@@ -294,11 +294,11 @@ html body .injury-player-link{color:var(--ink);text-decoration:underline;text-de
 .tradeVerdict{border:1px solid var(--line);border-inline-start:4px solid #b88a32;padding:14px;margin:12px 0;border-radius:8px;background:var(--surface)}
 .tradeVerdict.fail{border-inline-start-color:#d94747}.tradeVerdict.pass{border-inline-start-color:#26956b}.tradeVerdict.fail>strong{color:#d94747}.tradeVerdict.pass>strong{color:#26956b}.tradeVerdict small{display:block;color:var(--muted);margin-top:8px}.tradeCheck,.draftClub{display:flex;align-items:center;gap:8px}.tradeCheck{margin-top:10px}.tradeCheck img,.draftClub img{width:30px;height:30px;object-fit:contain;flex:none}.draftClub{min-width:120px}
 
-/* Primary trade result, before roster controls */
-#tradeVerdict{position:sticky;top:0;z-index:4;background:var(--surface);padding:4px 0 8px}
-#tradeVerdict .tradeVerdict{margin:0;padding:16px;border-inline-start-width:5px}
-#tradeVerdict .tradeVerdict>strong{display:block;font-size:clamp(17px,2.5vw,23px);line-height:1.35;font-weight:800}
-#tradeVerdict .tradeVerdict.fail{background:color-mix(in srgb,var(--surface) 93%,#d94747)}
-#tradeVerdict .tradeVerdict.pass{background:color-mix(in srgb,var(--surface) 93%,#26956b)}
-#tradeVerdict .tradeCheck{font-size:13px;line-height:1.4}
-@media(max-width:620px){#tradeVerdict .tradeVerdict{padding:10px 12px}#tradeVerdict .tradeCheck{margin-top:5px}#tradeVerdict .tradeCheck img{width:22px;height:22px}#tradeVerdict .tradeVerdict small{font-size:11px;line-height:1.3}}
+
+/* Transaction board */
+#tradeVerdict{position:static;padding:0;margin:16px 0 22px;background:transparent}
+.dealBoard{border:1px solid var(--line);background:var(--surface);border-radius:10px;overflow:hidden}
+.dealBoardHeader{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.dealBoardHeader>strong{font-size:18px}.dealState{font-size:13px;font-weight:700;color:var(--muted)}.dealState.fail,.dealLimit.fail{color:#d94747}.dealState.pass{color:#26956b}
+.dealBoardTeams{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}.dealBoardTeam{padding:14px;min-width:0;border-inline-end:1px solid var(--line)}.dealBoardTeam:last-child{border-inline-end:0}.dealBoardTeam header{display:flex;align-items:center;gap:10px;margin-bottom:14px}.dealBoardTeam header img{width:40px;height:40px;object-fit:contain}.dealBoardTeam small,.dealEmpty{color:var(--muted);font-size:12px}.dealEmpty{min-height:40px;margin:8px 0}.dealPlayer{display:flex;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}.dealPlayer img{width:34px;height:34px;object-fit:contain}.dealPlayer span{flex:1;min-width:0;overflow-wrap:anywhere}.dealPlayer bdi{font-size:12px;white-space:nowrap}.dealMoney{display:grid;grid-template-columns:1fr auto;gap:7px;font-size:13px;margin-top:12px}.dealMoney bdi{font-weight:600}.dealLimit{font-size:12px;border-top:1px solid var(--line);padding-top:10px;margin-top:10px}.dealLimit strong,.dealLimit small{display:block;margin-top:4px}.dealBoard footer{padding:10px 14px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
+@media(max-width:620px){.dealBoardTeams{grid-template-columns:repeat(2,minmax(0,1fr))}.dealBoardTeam{padding:10px}.dealBoardTeam header{gap:5px;font-size:13px}.dealBoardTeam header img{width:28px;height:28px}.dealPlayer{flex-wrap:wrap}.dealPlayer bdi{width:100%;text-align:end}.dealBoardTeam:nth-child(3){grid-column:1/-1;border-top:1px solid var(--line)}.dealMoney{font-size:11px}.dealBoardHeader{padding:12px}.dealBoardHeader>strong{font-size:16px}}
