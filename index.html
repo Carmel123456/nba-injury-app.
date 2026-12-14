@@ -2481,7 +2481,7 @@ function photo(a){
   return typeof a.image==='string'&&/^https:\/\/(?:[a-z0-9-]+\.)*(?:espncdn\.com|espn\.com)\//i.test(a.image)?a.image:'';
 }
 const newsKey='arena/news-he',standingKey='arena/standings';
-const newsItems=()=>feed(newsKey)?.articles?.filter(a=>newsTitle(a)&&/^https:\/\/(www\.)?espn\.com\//i.test(a.url))||[];
+const newsItems=()=>feed(newsKey)?.articles?.filter(a=>{try{const u=new URL(a.url);return newsTitle(a)&&u.protocol==='https:'&&['espn.com','nba.com','hoopsrumors.com','theathletic.com','nytimes.com','marcstein.substack.com','x.com'].some(h=>u.hostname===h||u.hostname==='www.'+h);}catch{return false;}})||[];
 function age(a){
   const time=Date.parse(a.published);
   if(!Number.isFinite(time))return 'ESPN';
@@ -2521,7 +2521,7 @@ function feature(){
   const choices=arenaNewsRank(list).slice(0,4);
   if(!choices.length)return {html:'<p class="quiet">'+bi('אין כותרות עדכניות כרגע','No fresh headlines right now')+'</p>'};
   const a=choices[slide%choices.length],src=photo(a)||'/editorial/court.jpg';
-  return {a,html:'<div class="storyText"><span class="kicker">'+(a.isBreaking&&Date.now()-Date.parse(a.published)<7200000?bi('חדשות מתפרצות','BREAKING'):bi('ראשי','FEATURE'))+'</span><h2 dir="auto">'+esc(newsTitle(a))+'</h2><p dir="auto">'+esc((lang==='he'&&/[\u0590-\u05ff]/.test(a.descriptionHe||'')&&a.descriptionHe)||['ESPN',a.reporter,age(a)].filter(Boolean).join(' · '))+'</p><a class="read" target="_blank" rel="noopener" href="'+esc(a.url)+'">'+bi('לכתבה המלאה','Read article')+' <span>→</span></a></div>'+
+  return {a,html:'<div class="storyText"><span class="kicker">'+(a.isBreaking&&Date.now()-Date.parse(a.published)<7200000?bi('חדשות מתפרצות','BREAKING'):bi('ראשי','FEATURE'))+'</span><h2 dir="auto">'+esc(newsTitle(a))+'</h2><p dir="auto">'+esc((lang==='he'&&/[\u0590-\u05ff]/.test(a.descriptionHe||'')&&a.descriptionHe)||[a.source||'ESPN',a.reporter,age(a)].filter(Boolean).join(' · '))+'</p><a class="read" target="_blank" rel="noopener" href="'+esc(a.url)+'">'+bi('לכתבה המלאה','Read article')+' <span>→</span></a></div>'+
     '<div class="photo">'+(src?'<img fetchpriority="high" decoding="async" '+(src.startsWith('/editorial/')&&src.includes('1920')?'srcset="'+esc(src.replace('1920','960'))+' 960w, '+esc(src)+' 1920w" sizes="(max-width: 620px) 60vw, 52vw"':'')+' class="leadPhoto" alt="" onerror="this.onerror=null;this.removeAttribute(&quot;srcset&quot;);this.src=&quot;/editorial/court.jpg&quot;" src="'+esc(src)+'">':'<img alt="" src="/icon-192.png">')+
     '<div class="dots">'+choices.map((x,i)=>'<button aria-label="'+esc(newsTitle(x))+'" data-slide="'+i+'" aria-pressed="'+(x===a)+'"></button>').join('')+'</div></div>'};
 }
