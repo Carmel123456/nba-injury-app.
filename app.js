@@ -80,7 +80,7 @@ function statusKey(s) {
   if (s.includes('probable')) return 'prob';
   return 'other';
 }
-const label = (status) => { const k = statusKey(status); return k === 'other' && status ? status : HE[k]; };
+const label = (status) => { if(status==='Available')return 'זמין'; const k = statusKey(status); return k === 'other' && status ? status : HE[k]; };
 const keyOf = (p) => p.team + '|' + p.id;
 
 function normalize(j) {
@@ -192,7 +192,7 @@ app.get('/api/injuries', (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({...cache.raw,fetchedAt:cache.t});
 });
-app.get('/api/features',(_req,res)=>res.json({advancedPrefs}));
+app.get('/api/features',(_req,res)=>res.json({advancedPrefs,tradeAI:tradeEnabled}));
 app.get('/api/vapid-public-key', (req, res) => res.json({ key: vapid.publicKey }));
 function preferenceRow(p) {
   if (!p || !['all','favorites','none'].includes(p.mode)) throw new Error('bad preferences');
@@ -973,7 +973,7 @@ app.get('/api/boxscore/:id',async(req,res)=>{
     const box=j.boxscore||{};
     const players=(box.players||[]).map(t=>({team:t.team,groups:(t.statistics||[]).map(g=>({labels:g.labels||[],names:g.names||[],players:(g.athletes||[]).map(p=>({athlete:p.athlete,starter:p.starter,didNotPlay:p.didNotPlay,reason:p.reason||'',stats:p.didNotPlay?null:enrichBox(g.labels||[],p.stats||[])})),totals:enrichBox(g.labels||[],g.totals||[])}))}));
     res.set('Cache-Control','no-store');
-    res.json({id,header:j.header||null,teams:box.teams||[],players,leaders:j.leaders||[],plays:j.plays||[],gameInfo:j.gameInfo||null,videos:(j.videos||[]).map(v=>video54(v)).filter(Boolean),source:'ESPN'});
+    res.json({id,updatedAt:centerCache.get('game:'+id)?.time,header:j.header||null,teams:box.teams||[],players,leaders:j.leaders||[],plays:j.plays||[],gameInfo:j.gameInfo||null,videos:(j.videos||[]).map(v=>video54(v)).filter(Boolean),source:'ESPN'});
   }catch(e){console.error('Boxscore:',e.message);res.status(503).json({error:'Boxscore unavailable'});}
 });
 app.get('/api/player-profile/:id',async(req,res)=>{
@@ -1014,7 +1014,7 @@ app.get('/api/arena/directory',async(req,res)=>{try{res.json(await getDirectory5
 /* 5.2 persistent Hebrew newsroom */
 let newsBusy52=false, newsModel52=null, newsError52='pending';
 async function json52(url,options={}){const r=await fetch(url,{...options,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('HTTP '+r.status);return r.json();}
-async function model52(){if(newsModel52)return newsModel52;const d=await json52('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',{headers:{'x-goog-api-key':process.env.GEMINI_API_KEY}});const m=(d.models||[]).filter(x=>x.supportedGenerationMethods?.includes('generateContent'));const chosen=m.find(x=>/3[.\-]5.*flash.*lite/i.test(x.name))||m.find(x=>/3[.\-]1.*flash.*lite/i.test(x.name));if(!chosen)throw Error('Flash Lite model not found');return newsModel52=chosen.name;}
+async function model52(){if(newsModel52)return newsModel52;const d=await json52('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',{headers:{'x-goog-api-key':process.env.GEMINI_API_KEY}});const m=(d.models||[]).filter(x=>x.supportedGenerationMethods?.includes('generateContent'));const chosen=m.find(x=>x.name==='models/gemini-2.5-flash-lite')||m.find(x=>/3[.\-]5.*flash.*lite/i.test(x.name))||m.find(x=>/3[.\-]1.*flash.*lite/i.test(x.name));if(!chosen)throw Error('Flash Lite model not found');return newsModel52=chosen.name;}
 async function refreshNews52(){if(!dbUrl||!dbKey||newsBusy52||!process.env.GEMINI_API_KEY)return;newsBusy52=true;try{
  const d=await centerFetch('news52:espn',arenaBase+'news?limit=30',120000);
  const candidates=(d.articles||[]).filter(x=>x.headline&&/^https:\/\/(www\.)?espn\.com\/nba\/story\//i.test(x.links?.web?.href||'')).map(x=>{const url=x.links.web.href.split('?')[0];return {source_id:crypto.createHash('sha256').update(url).digest('hex'),source_name:'ESPN',reporter:x.byline||null,original_url:url,original_title:x.headline,original_summary:x.description||'',image_url:(x.images||[]).find(i=>/^https:\/\/[^/]+\//.test(i.url||''))?.url||null,published_at:Number.isFinite(Date.parse(x.published))?new Date(x.published).toISOString():null};});
@@ -1026,12 +1026,34 @@ async function refreshNews52(){if(!dbUrl||!dbKey||newsBusy52||!process.env.GEMIN
  const parsed=JSON.parse(g.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join('')||'[]');if(!Array.isArray(parsed))throw Error('Invalid news response');let saved=0;for(const x of batch){const y=parsed.find(p=>p.id===x.source_id);if(!y||typeof y.title!=='string'||typeof y.summary!=='string'||!/[א-ת]/.test(y.title)||!/[א-ת]/.test(y.summary)||y.title.length>300||y.summary.length>1500)continue;await translationDB('nba_news','POST',{...x,hebrew_title:y.title,hebrew_summary:y.summary});saved++;}newsError52=saved?null:'invalid_translation';
  }catch(e){newsError52='refresh_failed';console.error('News52:',e.message);}finally{newsBusy52=false;}}
 setTimeout(refreshNews52,10000);setInterval(refreshNews52,120000);
-app.get('/api/arena/news-he',async(req,res)=>{try{const rows=await translationDB('nba_news?select=source_name,reporter,original_url,hebrew_title,hebrew_summary,image_url,published_at&order=published_at.desc.nullslast&limit=50');res.json({digest:digest?.day===scheduleDay(0)?digest:null,articles:(rows||[]).filter(x=>!x.original_url.includes("/video/")&&!x.original_url.includes("/fantasy/")).map(x=>({source:x.source_name,reporter:x.reporter,url:x.original_url,titleHe:x.hebrew_title,descriptionHe:x.hebrew_summary,image:x.image_url,published:x.published_at||''})),status:newsError52||'ok'});}catch(e){res.status(503).json({error:'News unavailable'});}});
+app.get('/api/arena/news-he',async(req,res)=>{
+  const [saved,live]=await Promise.allSettled([
+    dbUrl&&dbKey?translationDB('nba_news?select=source_name,reporter,original_url,hebrew_title,hebrew_summary,image_url,published_at&order=published_at.desc.nullslast&limit=50'):Promise.resolve([]),
+    centerFetch('news52:espn',arenaBase+'news?limit=30',120000)
+  ]);
+  const articles=new Map();
+  const safe=url=>typeof url==='string'&&/^https:\/\/(www\.)?espn\.com\/nba\/story\//i.test(url);
+  for(const x of saved.value||[]){
+    if(!safe(x.original_url))continue;
+    const url=x.original_url.split('?')[0];
+    articles.set(url,{url,source:'ESPN',reporter:x.reporter,titleHe:x.hebrew_title,descriptionHe:x.hebrew_summary,image:x.image_url,published:x.published_at||''});
+  }
+  for(const x of live.value?.articles||[]){
+    const href=x.links?.web?.href;
+    if(!safe(href)||!x.headline)continue;
+    const url=href.split('?')[0];
+    const tags=type=>(x.categories||[]).filter(c=>c.type===type&&c.description).map(c=>c.description);
+    const original={url,source:'ESPN',reporter:x.byline,published:x.published||'',originalTitle:x.headline};
+    articles.set(url,{...original,...articles.get(url),teams:tags('team'),players:tags('athlete'),topics:tags('topic')});
+  }
+  if(!articles.size&&live.status==='rejected')return res.status(503).json({error:'News unavailable'});
+  res.json({digest:digest?.day===scheduleDay(0)?digest:null,articles:[...articles.values()].sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)),updatedAt:centerCache.get('news52:espn')?.time});
+});
 /* NBA official league leaders fallback, no fabricated rankings */
 let leaders52=null, leadersTask60=null;
 const leaderKeys60=[['נקודות','PTS'],['ריבאונדים','REB'],['אסיסטים','AST'],['חטיפות','STL'],['חסימות','BLK']];
 async function leaders60(){
- const now=new Date(),year=now.getUTCFullYear()-(now.getUTCMonth()<9?1:0),season=year+'-'+String(year+1).slice(-2);
+ const now=new Date(),year=now.getUTCFullYear()-(now.getUTCMonth()<8?1:0),season=year+'-'+String(year+1).slice(-2);
  const q=new URLSearchParams({LeagueID:'00',PerMode:'PerGame',Scope:'S',Season:season,SeasonType:'Regular Season',StatCategory:'PTS'});
  const d=await json52('https://stats.nba.com/stats/leagueleaders?'+q,{headers:{'User-Agent':'Mozilla/5.0','Referer':'https://www.nba.com/','Origin':'https://www.nba.com','Accept':'application/json'}});
  const r=d.resultSet||d.resultSets?.[0];if(!Array.isArray(r?.rowSet)||!Array.isArray(r?.headers))throw Error('Invalid leaders');
@@ -1086,7 +1108,7 @@ app.get('/api/arena/highlights',async(req,res)=>{try{if(!yt55Cache)await refresh
 
 const seasonEnd = () => {
   const now=new Date();
-  return now.getUTCFullYear()+Number(now.getUTCMonth()>=9);
+  return now.getUTCFullYear()+Number(now.getUTCMonth()>=8);
 };
 app.get('/api/arena/draft/:year',async(req,res)=>{
   const y=Number(req.params.year);
@@ -1108,12 +1130,7 @@ app.get('/api/arena/contract/:id/:year',async(req,res)=>{
   const {id,year}=req.params;
   if(!/^\d{1,10}$/.test(id)||!/^\d{4}$/.test(year)||year<seasonEnd()-5||year>seasonEnd()+5)return res.sendStatus(400);
   try{
-    const key='contract:'+id+':'+year;
-    const path='/athletes/'+id+'/contracts/'+year;
-    const d=await centerFetch(key,'https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba'+path,3600000);
-    const team=d.team?.$ref?.split('?')[0].match(/\/seasons\/(\d{4})\/teams\/(\d+)$/);
-    if(!team||team[1]!==year||!d.$ref?.split('?')[0].endsWith(path)||!Number.isSafeInteger(d.salary)||d.salary<=0)throw Error();
-    res.json({id,year,teamId:team[2],salary:d.salary,source:'ESPN',updatedAt:centerCache.get(key)?.time});
+    res.json(await contract(id,year));
   }catch{res.status(503).json({error:'Contract unavailable'});}
 });
 
@@ -1144,3 +1161,146 @@ if(process.env.ARENA_DIGEST==='1'){
   setTimeout(dailyEdition,90000);
   setInterval(dailyEdition,900000);
 }
+
+app.get('/api/arena/leaders/:year',async(req,res)=>{
+  const year=Number(req.params.year);
+  if(!Number.isInteger(year)||year<2000||year>seasonEnd())return res.sendStatus(400);
+  const key='leaders:'+year;
+  try{
+    const data=await centerFetch(key,'https://site.api.espn.com/apis/site/v3/sports/basketball/nba/leaders?seasonType=2&season='+year,3600000);
+    if(Number(data.requestedSeason?.year)!==year)throw Error();
+    res.json({...sources.leaders(data),updatedAt:centerCache.get(key)?.time});
+  }catch{res.status(503).json({error:'Missing season'});}
+});
+app.get('/api/arena/log/:id/:year',async(req,res)=>{
+  const year=Number(req.params.year),id=req.params.id;
+  if(!/^\d{1,10}$/.test(id)||!Number.isInteger(year)||year<2000||year>seasonEnd())return res.sendStatus(400);
+  const key='log:'+id+':'+year;
+  try{
+    const d=await centerFetch(key,'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/'+id+'/gamelog?season='+year,600000);
+    const events={},rows=[];
+    for(const season of d.seasonTypes){
+      if(!season.displayName.includes((year-1)+'-'+String(year).slice(-2)+' Regular Season'))continue;
+      for(const block of season.categories)for(const e of block.events||[]){
+        const gameDate=d.events[e.eventId]?.gameDate;
+        if(!Number.isFinite(Date.parse(gameDate))||events[e.eventId]||e.stats?.length!==d.labels.length)continue;
+        events[e.eventId]={gameDate};
+        rows.push({eventId:e.eventId,stats:e.stats});
+      }
+    }
+    if(!rows.length)throw Error();
+    rows.sort((a,b)=>Date.parse(events[b.eventId].gameDate)-Date.parse(events[a.eventId].gameDate));
+    res.json({statistics:[{labels:d.labels,events:rows}],events,updatedAt:centerCache.get(key)?.time});
+  }catch{res.status(503).json({error:'No season log'});}
+});
+
+app.get('/api/arena/caps/:team',async(req,res)=>{
+  const team=req.params.team;
+  if(!Object.hasOwn(TEAMS,team))return res.sendStatus(400);
+  try{res.json(await require('./caps').get(team==='LA Clippers'?'Los Angeles Clippers':team));}
+  catch{res.status(503).json({error:'No recent cap sheet'});}
+});
+
+async function contract(id,year){
+    const key='contract:'+id+':'+year;
+    const path='/athletes/'+id+'/contracts/'+year;
+    const d=await centerFetch(key,'https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba'+path,3600000);
+    const team=d.team?.$ref?.split('?')[0].match(/\/seasons\/(\d{4})\/teams\/(\d+)$/);
+    if(!team||team[1]!==year||!d.$ref?.split('?')[0].endsWith(path)||!Number.isSafeInteger(d.salary)||d.salary<=0)throw Error();
+    return {id,year,teamId:team[2],restricted:d.tradeRestriction===true,active:d.active===true,salary:d.salary,source:'ESPN',updatedAt:centerCache.get(key)?.time};
+}
+
+const tradeEnabled=!!(dbUrl&&dbKey&&process.env.GEMINI_API_KEY&&process.env.ARENA_TRADE_AI==='1');
+let tradeBusy=false,nextTrade=0,lastProposal=null;
+app.post('/api/arena/suggest',async(req,res)=>{
+  if(!tradeEnabled)return res.sendStatus(503);
+  const ids=req.body?.ids;
+  if(!Array.isArray(ids)||ids.length<2||ids.length>10||new Set(ids).size!==ids.length||
+    !ids.every(id=>typeof id==='string'&&/^\d{1,10}$/.test(id)))return res.sendStatus(400);
+  const key=ids.slice().sort().join(',');
+  if(lastProposal?.key===key&&lastProposal.expires>Date.now())return res.json(lastProposal.result);
+  if(tradeBusy||nextTrade>Date.now())return res.sendStatus(429);
+  tradeBusy=true;
+  nextTrade=Date.now()+30000;
+  try{
+    const directory=await getDirectory51();
+    const pool=ids.map(id=>directory.players.find(p=>p.id===id));
+    if(pool.some(p=>!p)||new Set(pool.map(p=>p.teamId)).size!==2)return res.sendStatus(400);
+    const year=String(seasonEnd());
+    const options=await Promise.all(pool.map(async p=>{
+      const c=await contract(p.id,year);
+      if(c.teamId!==p.teamId||!c.active||c.restricted)throw Error();
+      return {id:p.id,team:p.team,position:p.position,salary:c.salary};
+    }));
+    const model=await model52();
+    if(await translationDB('rpc/reserve_news_ai_request','POST',{})!==true)return res.sendStatus(429);
+    nextTrade=Date.now()+3600000;
+    const prompt='Choose one hypothetical positional swap from the pool, one ID per team. Return JSON {ids:[string,string],fit:string}. In fit, use natural Hebrew to discuss only the positional balance for each team, without player names, numbers, speculation about reporting or any legality claims. Data: '+JSON.stringify(options);
+    const g=await json52('https://generativelanguage.googleapis.com/v1beta/'+model+':generateContent',{
+      method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':process.env.GEMINI_API_KEY},
+      body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:0.2}})
+    });
+    const result=JSON.parse(g.candidates[0].content.parts.filter(p=>!p.thought).map(p=>p.text).join(''));
+    if(!Array.isArray(result.ids)||result.ids.length!==2||!result.ids.every(id=>ids.includes(id))||
+      new Set(result.ids.map(id=>pool.find(p=>p.id===id).teamId)).size!==2||
+      typeof result.fit!=='string'||result.fit.length>600||!/[א-ת]/.test(result.fit)||/חוקי|CBA|דיווח|אושר/.test(result.fit))throw Error();
+    lastProposal={key,expires:Date.now()+3600000,result:{ids:result.ids,fit:result.fit}};
+    res.json(lastProposal.result);
+  }catch{res.status(503).json({error:'Proposal unavailable'});}
+  finally{tradeBusy=false;}
+});
+// Append to app.js; diagnostic only, Node 18+. No credentials or data persistence.
+(() => {
+ const sources = [
+ ['NBA scoreboard','https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json','json', d=>Array.isArray(d.scoreboard?.games)],
+ ['NBA schedule','https://cdn.nba.com/static/json/staticData/scheduleLeagueV2_1.json','json',d=>Array.isArray(d.leagueSchedule?.gameDates)],
+ ['NBA standings','https://stats.nba.com/stats/leaguestandingsv3?LeagueID=00&Season=2026-27&SeasonType=Regular+Season','json',d=>Array.isArray(d.resultSets)&&d.resultSets.some(s=>s.rowSet?.length>=30)],
+ ['NBA leaders','https://stats.nba.com/stats/leagueleaders?LeagueID=00&Season=2026-27&SeasonType=Regular+Season&PerMode=PerGame&StatCategory=PTS&Scope=S','json',d=>!!(d.resultSet?.rowSet?.length||d.resultSets?.[0]?.rowSet?.length)],
+ ['NBA injury report','https://www.nba.com/players/injury-report','html',d=>/injury report/i.test(d)&&/\.pdf/i.test(d)]
+ ];
+ let cache, pending, expires=0;
+ async function probe([source,url,type,validate]) {
+  const start=Date.now();
+  try {
+   const r=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(12000),headers:{Accept:type==='json'?'application/json':'text/html'}});
+   const result={source,http:r.status,contentType:r.headers.get('content-type'),valid:false};
+   if(!r.ok){await r.body?.cancel();return {...result,ms:Date.now()-start};}
+   const reader=r.body.getReader();const chunks=[];let size=0;
+   try {while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>12*1024*1024)throw Error('response_too_large');chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
+   const body=Buffer.concat(chunks).toString('utf8');
+   try{result.valid=Boolean(validate(type==='json'?JSON.parse(body):body));}catch{result.valid=false;}
+   return {...result,bytes:size,ms:Date.now()-start};
+  }catch(e){return {source,valid:false,error:e.cause?.code||e.name,ms:Date.now()-start};}
+ }
+ app.get('/api/nba-source-check',async(_req,res)=>{
+  res.set('Cache-Control','no-store');
+  if(cache&&Date.now()<expires)return res.json(cache);
+  if(!pending)pending=Promise.all(sources.map(probe)).then(results=>{cache={checkedAt:new Date().toISOString(),results};expires=Date.now()+600000;return cache;}).finally(()=>{pending=null;});
+  return res.json(await pending);
+ });
+})();
+// Temporary diagnostic: append to app.js. Node 18+.
+(() => {
+  const sources = {
+    JJNBA: 'https://jjnba.com/',
+    HoopsHype: 'https://www.hoopshype.com/salaries/players/',
+    ESPN: 'https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/athletes/3975/contracts'
+  };
+  let cached, pending, expires = 0;
+  async function probe(name, url) {
+    const started = Date.now();
+    try {
+      const r = await fetch(url, {redirect:'manual', signal:AbortSignal.timeout(8000), headers:{Accept:'application/json,text/html;q=0.9'}});
+      const reader = r.body?.getReader(); let sample = '', bytes = 0;
+      if (reader) { try { while(bytes < 65536) { const {done,value}=await reader.read(); if(done)break; bytes+=value.length; sample+=Buffer.from(value).toString('utf8'); } } finally { await reader.cancel().catch(()=>{}); } }
+      let keys=null; try {keys=Object.keys(JSON.parse(sample)).slice(0,25);}catch{}
+      return {source:name,http:r.status,contentType:r.headers.get('content-type'),bytesSampled:bytes,jsonKeys:keys,hasSalaryTerms:/salary|salaries|contract|cap hit/i.test(sample),redirect:r.status>=300&&r.status<400,ms:Date.now()-started};
+    } catch(e) {return {source:name,error:e.cause?.code||e.name,ms:Date.now()-started};}
+  }
+  app.get('/api/contract-source-check', async (_req,res) => {
+    res.set('Cache-Control','no-store');
+    if(Date.now()<expires && cached)return res.json(cached);
+    if(!pending)pending=Promise.all(Object.entries(sources).map(([n,u])=>probe(n,u))).then(results=>{cached={checkedAt:new Date().toISOString(),results};expires=Date.now()+600000;return cached;}).finally(()=>{pending=null;});
+    res.json(await pending);
+  });
+})();
