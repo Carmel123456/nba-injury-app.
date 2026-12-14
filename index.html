@@ -2849,6 +2849,7 @@ async function salaryCenter(team){
 const tradeSlots=['',''];
 const destinations=new Map(),sheets=new Map();
 let leaguePay=[];
+const draftAssetsTrade=[];
 function tradeView(){
   const seq=arenaStart(bi('סימולטור טריידים','Trade simulator'));
   for(const p of trade51){
@@ -2860,11 +2861,12 @@ function tradeView(){
       else{tradeSlots.splice(0,3,...new Set(trade51.map(x=>canonicalTeam(x.team))));while(tradeSlots.length<2)tradeSlots.push('');break;}
     }
   }
-  cc.innerHTML='<p>'+bi('סימולציה בלבד. בחרו שתיים או שלוש קבוצות והקצו יעד לכל שחקן.','Simulation only. Choose two or three teams and a destination for each player.')+'</p><div class="archive"><button class="btn" id="third"></button><button class="btn" id="resetDeal">'+bi('איפוס','Reset')+'</button></div><div id="tradeVerdict" role="status" aria-live="polite"></div><div id="dealTeams"></div><div id="dealNotice" role="status"></div><div id="trade51"></div><p class="muted">'+bi('אין אימות בעלות על בחירות דראפט ולכן הן אינן מוצעות. פער שכר אינו אישור חוקיות לפי ה־CBA.','Pick ownership unavailable. Salary differences do not establish CBA legality.')+'</p>';
-  $('resetDeal').onclick=()=>{tradeSlots.splice(0,3,'','');trade51=[];destinations.clear();draw();};
+  cc.innerHTML='<p>'+bi('סימולציה בלבד. בחרו שתיים או שלוש קבוצות והקצו יעד לכל שחקן.','Simulation only. Choose two or three teams and a destination for each player.')+'</p><div class="archive"><button class="btn" id="third"></button><button class="btn" id="resetDeal">'+bi('איפוס','Reset')+'</button></div><div id="tradeVerdict" role="status" aria-live="polite"></div><div id="draftTradeControls"></div><div id="dealTeams"></div><div id="dealNotice" role="status"></div><div id="trade51"></div><p class="muted">'+bi('בחירות דראפט הן היפותטיות עד לאימות בעלות. פער שכר אינו אישור חוקיות לפי ה־CBA.','Draft pick ownership unverified. Salary differences do not establish CBA legality.')+'</p>';
+  $('resetDeal').onclick=()=>{tradeSlots.splice(0,3,'','');trade51=[];draftAssetsTrade.length=0;destinations.clear();draw();};
   $('third').onclick=()=>{if(tradeSlots.length===3){removeTeam(tradeSlots.pop());}else tradeSlots.push('');draw();};
   function removeTeam(team){
     trade51=trade51.filter(p=>canonicalTeam(p.team)!==team);
+    for(let i=draftAssetsTrade.length-1;i>=0;i--)if(draftAssetsTrade[i].from===team||draftAssetsTrade[i].to===team)draftAssetsTrade.splice(i,1);
     for(const [id,to] of destinations)if(to===team)destinations.delete(id);
   }
   function draw(){
@@ -2883,6 +2885,10 @@ function tradeView(){
         sheets.set(team,d);if(field.isConnected){field.oninput();totals();}
       }).catch(()=>{if(field.isConnected)totals();});
     });
+    const picks=$('draftTradeControls'),chosen=tradeSlots.filter(Boolean);
+    picks.innerHTML='<details class="tradePickEditor"><summary>'+bi('הוספת בחירת דראפט','Add draft pick')+'</summary><p class="muted">'+bi('בחירה היפותטית · בעלות וזכאות להעברה לא אומתו','Hypothetical pick · ownership and eligibility unverified')+'</p><div class="tradePickFields"><select id="pickFrom" aria-label="'+bi('קבוצה שולחת','Sending team')+'">'+chosen.map(t=>'<option value="'+esc(t)+'">'+esc(teamName(t))+'</option>').join('')+'</select><select id="pickTo" aria-label="'+bi('קבוצה מקבלת','Receiving team')+'">'+chosen.map(t=>'<option value="'+esc(t)+'">'+esc(teamName(t))+'</option>').join('')+'</select><select id="pickYear" aria-label="'+bi('שנה','Year')+'">'+Array.from({length:7},(_,i)=>'<option>'+(endYear()+i)+'</option>').join('')+'</select><select id="pickRound" aria-label="'+bi('סיבוב','Round')+'"><option value="1">'+bi('סיבוב ראשון','First round')+'</option><option value="2">'+bi('סיבוב שני','Second round')+'</option></select><select id="pickProtection" aria-label="'+bi('הגנה','Protection')+'"><option value="none">'+bi('ללא הגנה','Unprotected')+'</option><option value="3">Top 3</option><option value="5">Top 5</option><option value="10">Top 10</option><option value="14">'+bi('מוגנת לוטרי','Lottery protected')+'</option></select><button class="btn" id="addTradePick" '+(chosen.length<2?'disabled':'')+'>'+bi('הוסף בחירה','Add pick')+'</button></div><div id="pickError" role="status"></div></details>';
+    if(chosen.length>1)$('pickTo').selectedIndex=1;
+    $('addTradePick').onclick=()=>{const from=$('pickFrom').value,to=$('pickTo').value,year=$('pickYear').value,round=$('pickRound').value,protection=$('pickProtection').value;if(from===to||!chosen.includes(from)||!chosen.includes(to)){ $('pickError').textContent=bi('בחרו קבוצות שונות','Choose different teams');return;}if(draftAssetsTrade.some(p=>p.from===from&&p.year===year&&p.round===round)){ $('pickError').textContent=bi('הבחירה כבר בעסקה','Pick already included');return;}draftAssetsTrade.push({from,to,year,round,protection});$('pickError').textContent='';totals();};
     totals();
   }
   function bench(i,team,q){
@@ -2930,15 +2936,16 @@ function tradeView(){
     $('dealNotice').innerHTML=moneySource()+' · '+bi('הערכות בלבד. מקף מציין מידע חסר. מרווחי הספים לפני העסקה.','Estimates only. A dash means missing data. Apron room is pre-trade.')+
       (chosen.length<2?'<p>'+bi('בחרו לפחות שתי קבוצות כדי להשלים עסקה','Choose at least two teams to complete a trade')+'</p>':'')+(sum(trade51)==null?'<p>'+bi('חסר שכר מאומת. לא ניתן להשלים את ההשוואה.','Missing salaries prevent full comparison.')+'</p>':'');
     const verdict=$('tradeVerdict');
-    const ready=chosen.length>=2&&trade51.length>0&&trade51.every(p=>chosen.includes(destinations.get(p.id)));
+    const ready=chosen.length>=2&&(trade51.length>0||draftAssetsTrade.length>0)&&trade51.every(p=>chosen.includes(destinations.get(p.id)));
     const state=!ready?'unknown':checks.some(c=>c.state==='fail')?'fail':checks.some(c=>c.state==='unknown')?'unknown':'pass';
     verdict.innerHTML='<section class="dealBoard"><div class="dealBoardHeader"><strong>'+bi('העסקה שלך','Your trade')+'</strong><span class="dealState '+state+'">'+(!ready?bi('בבנייה','Building'):state==='fail'?bi('חריגת שכר','Salary mismatch'):state==='pass'?bi('התאמת שכר תקינה','Salary match'):bi('נדרשת בדיקה','Review required'))+'</span></div><div class="dealBoardTeams">'+tradeSlots.map((team,i)=>{
       const c=checks.find(x=>x.team===team),incoming=trade51.filter(p=>destinations.get(p.id)===team&&team),outgoing=trade51.filter(p=>canonicalTeam(p.team)===team&&team);
-      return '<article class="dealBoardTeam"><header>'+teamLogo(team)+'<strong>'+esc(team?teamName(team):bi('קבוצה '+(i+1),'Team '+(i+1)))+'</strong></header><small>'+bi('מקבלת','Receives')+'</small>'+ (incoming.length?incoming.map(p=>'<div class="dealPlayer">'+portrait(p.id)+'<span>'+esc(translatedName(p.name,p.id))+'</span><bdi>'+esc(fmt(sum([p])))+'</bdi></div>').join(''):'<p class="dealEmpty">'+bi('טרם נבחרו שחקנים','No players selected')+'</p>')+'<div class="dealMoney"><span>'+bi('שכר יוצא','Outgoing')+'</span><bdi>'+esc(fmt(sum(outgoing)))+'</bdi><span>'+bi('שכר נכנס','Incoming')+'</span><bdi>'+esc(fmt(sum(incoming)))+'</bdi></div>'+(ready&&c?'<div class="dealLimit '+c.state+'">'+(c.limit==null?bi('נתוני שכר חסרים','Salary data missing'):bi('תקרת קליטה משוערת: ','Estimated incoming limit: ')+esc(fmt(c.limit)))+(c.state==='fail'?'<strong>'+bi('חריגה: ','Excess: ')+esc(fmt(c.inc-c.limit))+'</strong>':'')+(c.reason?'<small>'+esc(c.reason)+'</small>':'')+'</div>':'')+'</article>';
+      return '<article class="dealBoardTeam"><header>'+teamLogo(team)+'<strong>'+esc(team?teamName(team):bi('קבוצה '+(i+1),'Team '+(i+1)))+'</strong></header><small>'+bi('מקבלת','Receives')+'</small>'+ (incoming.length?incoming.map(p=>'<div class="dealPlayer">'+portrait(p.id)+'<span>'+esc(translatedName(p.name,p.id))+'</span><bdi>'+esc(fmt(sum([p])))+'</bdi></div>').join(''):'<p class="dealEmpty">'+bi('טרם נבחרו שחקנים','No players selected')+'</p>')+draftAssetsTrade.filter(p=>p.to===team).map(p=>'<div class="dealPlayer dealPick">'+teamLogo(p.from)+'<span>'+esc(p.year)+' · '+(p.round==='1'?bi('סיבוב ראשון','First round'):bi('סיבוב שני','Second round'))+'<small>'+esc(teamName(p.from))+' · '+(p.protection==='none'?bi('ללא הגנה','Unprotected'):'Top '+esc(p.protection))+' · '+bi('היפותטי','Hypothetical')+'</small></span><button type="button" data-remove-pick="'+draftAssetsTrade.indexOf(p)+'">'+bi('הסר','Remove')+'</button></div>').join('')+'<div class="dealMoney"><span>'+bi('שכר יוצא','Outgoing')+'</span><bdi>'+esc(fmt(sum(outgoing)))+'</bdi><span>'+bi('שכר נכנס','Incoming')+'</span><bdi>'+esc(fmt(sum(incoming)))+'</bdi></div>'+(ready&&c?'<div class="dealLimit '+c.state+'">'+(c.limit==null?bi('נתוני שכר חסרים','Salary data missing'):bi('תקרת קליטה משוערת: ','Estimated incoming limit: ')+esc(fmt(c.limit)))+(c.state==='fail'?'<strong>'+bi('חריגה: ','Excess: ')+esc(fmt(c.inc-c.limit))+'</strong>':'')+(c.reason?'<small>'+esc(c.reason)+'</small>':'')+'</div>':'')+'</article>';
     }).join('')+'</div><footer>'+bi('בדיקת שכר ראשונית בלבד · 2026/27 · לא אישור CBA מלא','Preliminary salary check only · 2026/27 · Not full CBA approval')+'</footer></section>';
     tradeRender51();
     const lab=$('trade51');if(lab){const heading=lab.querySelector('h3'),intro=lab.querySelector('p');if(heading)heading.textContent=bi('ניתוח מתקדם','Advanced analysis');if(intro)intro.remove();}
   }
+  $('tradeVerdict').onclick=e=>{const b=e.target.closest('[data-remove-pick]');if(b){draftAssetsTrade.splice(Number(b.dataset.removePick),1);totals();}};
   $('dealTeams').onchange=e=>{if(e.target.dataset.destination){destinations.set(e.target.dataset.destination,e.target.value);totals();}};
   $('dealTeams').onclick=e=>{
     const b=e.target.closest('[data-deal]');if(!b)return;
