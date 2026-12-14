@@ -1015,9 +1015,26 @@ app.get('/api/arena/directory',async(req,res)=>{try{res.json(await getDirectory5
 let newsBusy52=false, newsModel52=null, newsError52='pending';
 async function json52(url,options={}){const r=await fetch(url,{...options,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('HTTP '+r.status);return r.json();}
 async function model52(){if(newsModel52)return newsModel52;const d=await json52('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',{headers:{'x-goog-api-key':process.env.GEMINI_API_KEY}});const m=(d.models||[]).filter(x=>x.supportedGenerationMethods?.includes('generateContent'));const chosen=m.find(x=>x.name==='models/gemini-2.5-flash-lite')||m.find(x=>/3[.\-]5.*flash.*lite/i.test(x.name))||m.find(x=>/3[.\-]1.*flash.*lite/i.test(x.name));if(!chosen)throw Error('Flash Lite model not found');return newsModel52=chosen.name;}
+const arenaReporters52=['ShamsCharania','TheSteinLine','ChrisBHaynes','JakeLFischer','BobbyMarks42','WindhorstESPN','NBA','espn','TheAthleticNBA','HoopsRumors'];
+const arenaNewsHosts52=['espn.com','nba.com','hoopsrumors.com','theathletic.com','nytimes.com','marcstein.substack.com','x.com'];
+function safeNews52(url){try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&arenaNewsHosts52.some(h=>u.hostname===h||u.hostname==='www.'+h)&& (u.hostname!=='x.com'||arenaReporters52.some(h=>u.pathname.toLowerCase().startsWith('/'+h.toLowerCase()+'/status/')));}catch{return false;}}
+let extraNewsStatus52={};
+async function extraNews52(){
+ const feeds=[['Hoops Rumors','https://www.hoopsrumors.com/feed'],['Marc Stein','https://marcstein.substack.com/feed']];
+ const decode=v=>String(v||'').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,'$1').replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').trim();
+ const results=await Promise.all(feeds.map(async ([name,url])=>{try{
+ const response=await fetch(url,{signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('HTTP '+response.status);
+ const xml=await response.text();if(xml.length>2000000)throw Error('Feed too large');
+ const items=[...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)].slice(0,20).map(m=>{const field=k=>decode(m[1].match(new RegExp('<'+k+'(?:\\s[^>]*)?>([\\s\\S]*?)</'+k+'>','i'))?.[1]);const link=field('link'),title=field('title'),date=Date.parse(field('pubDate'));if(!safeNews52(link)||!title||!Number.isFinite(date))return null;return {source_id:crypto.createHash('sha256').update(link).digest('hex'),source_name:name,reporter:field('dc:creator')||null,original_url:link,original_title:title.slice(0,300),original_summary:field('description').slice(0,500),image_url:null,published_at:new Date(date).toISOString()};}).filter(Boolean);
+ extraNewsStatus52[name]={ok:items.length>0,count:items.length};return items;
+ }catch(e){extraNewsStatus52[name]={ok:false};return [];}}));
+ return results.flat();
+}
+app.get('/api/arena/news-sources',(req,res)=>res.json({espn:'configured',rss:extraNewsStatus52,x:{accounts:arenaReporters52,configured:false,reason:'Official API access required'},pending:['NBA.com','The Athletic']}));
 async function refreshNews52(){if(!dbUrl||!dbKey||newsBusy52||!process.env.GEMINI_API_KEY)return;newsBusy52=true;try{
  const d=await centerFetch('news52:espn',arenaBase+'news?limit=30',120000);
  const candidates=(d.articles||[]).filter(x=>x.headline&&/^https:\/\/(www\.)?espn\.com\/nba\/story\//i.test(x.links?.web?.href||'')).map(x=>{const url=x.links.web.href.split('?')[0];return {source_id:crypto.createHash('sha256').update(url).digest('hex'),source_name:'ESPN',reporter:x.byline||null,original_url:url,original_title:x.headline,original_summary:x.description||'',image_url:(x.images||[]).find(i=>/^https:\/\/[^/]+\//.test(i.url||''))?.url||null,published_at:Number.isFinite(Date.parse(x.published))?new Date(x.published).toISOString():null};});
+ candidates.push(...await extraNews52());
  const unique=[...new Map(candidates.map(x=>[x.source_id,x])).values()].sort((a,b)=>Date.parse(b.published_at)-Date.parse(a.published_at));if(!unique.length)return;
  const existing=await translationDB('nba_news?select=source_id&source_id=in.('+unique.map(x=>x.source_id).join(',')+')');const seen=new Set((existing||[]).map(x=>x.source_id));const batch=unique.filter(x=>!seen.has(x.source_id)).slice(0,5);if(!batch.length){newsError52=null;return;}
  const model=await model52();if(await translationDB('rpc/reserve_news_ai_request','POST',{})!==true){newsError52='quota';return;}
@@ -1028,15 +1045,15 @@ async function refreshNews52(){if(!dbUrl||!dbKey||newsBusy52||!process.env.GEMIN
 setTimeout(refreshNews52,10000);setInterval(refreshNews52,120000);
 app.get('/api/arena/news-he',async(req,res)=>{
   const [saved,live]=await Promise.allSettled([
-    dbUrl&&dbKey?translationDB('nba_news?select=source_name,reporter,original_url,hebrew_title,hebrew_summary,image_url,published_at,category,is_breaking&order=published_at.desc.nullslast&limit=50'):Promise.resolve([]),
+    dbUrl&&dbKey?translationDB('nba_news?select=source_name,reporter,original_url,original_title,hebrew_title,hebrew_summary,image_url,published_at,category,is_breaking&order=published_at.desc.nullslast&limit=50'):Promise.resolve([]),
     centerFetch('news52:espn',arenaBase+'news?limit=30',120000)
   ]);
   const articles=new Map();
-  const safe=url=>typeof url==='string'&&/^https:\/\/(www\.)?espn\.com\/nba\/story\//i.test(url);
+  const safe=safeNews52;
   for(const x of saved.value||[]){
     if(!safe(x.original_url))continue;
     const url=x.original_url.split('?')[0];
-    articles.set(url,{url,source:'ESPN',reporter:x.reporter,titleHe:x.hebrew_title,descriptionHe:x.hebrew_summary,image:x.image_url,published:x.published_at||'',category:x.category,isBreaking:x.is_breaking===true});
+    articles.set(url,{url,source:x.source_name,originalTitle:x.original_title,reporter:x.reporter,titleHe:x.hebrew_title,descriptionHe:x.hebrew_summary,image:x.image_url,published:x.published_at||'',category:x.category,isBreaking:x.is_breaking===true});
   }
   for(const x of live.value?.articles||[]){
     const href=x.links?.web?.href;
