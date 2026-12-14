@@ -38,11 +38,27 @@ html[dir=ltr] #front>*{direction:ltr}
 .storyText h2,.storyText p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;width:100%}
 .storyText p{-webkit-line-clamp:2;color:#c5ced8;font-size:15px}
 .storyText .read{border:1px solid #bbc3cd;color:white;padding:7px 16px;text-decoration:none;border-radius:3px;font-size:14px;margin-top:4px}
-.photo{position:relative;flex:1;overflow:hidden}
-.photo img{width:100%;height:100%;object-fit:cover;object-position:50% 18%;display:block}
-.photo .widePhoto{width:175%;max-width:none;position:absolute;left:-24%;object-position:50% 17%}
+.photo{position:relative;flex:1;overflow:hidden;container-type:size}
+.photo img{display:block;width:100%;height:100%;object-fit:contain;object-position:right center}
+.photo img[src$="court.jpg"]{object-fit:cover;object-position:center}
+/* Keep the ball handler in view when the phone layout trims the sidelines. */
+.photo img[src$="ld1920.jpg"]{object-fit:cover;object-position:76% 18%}
+.photo img[src$="lb1920.jpg"]{object-fit:cover;object-position:49% 5%}
+/* Limit the width of each portrait relative to the actual photo slot height.
+   Above these ratios a full-width crop cuts into the chin or shoulders. */
+.photo img[src$="tatum.jpg"]{--frame:142cqh}
+.photo img[src$="porter.jpg"]{--frame:182cqh}
+.photo img[src$="fox.jpg"]{--frame:126cqh}
+@supports (width:1cqh){
+ .photo .leadPhoto{width:min(100%,var(--frame,100%));margin-left:auto;object-fit:cover;
+   mask-image:linear-gradient(to right,transparent,#000 18%)}
+ .photo img:is([src$="tatum.jpg"],[src$="porter.jpg"],[src$="fox.jpg"]){object-position:center top}
+}
+.latest img:is([src$="tatum.jpg"],[src$="porter.jpg"],[src$="fox.jpg"]){object-position:center top}
 .dots{position:absolute;bottom:6px;left:10px;display:flex;background:#06090dbb;border-radius:15px}
-.dots button{width:26px;height:28px;display:grid;place-items:center}
+.dots button{width:26px;height:28px;display:grid;place-items:center;border-radius:50%}
+.dots button:focus:not(:focus-visible){outline:none}
+.dots button:focus-visible{outline:2px solid #91c5ff!important;outline-offset:-3px}
 .dots button:before{content:"";background:#aaa;border-radius:50%;width:8px;height:8px}
 .dots button[aria-pressed=true]:before{background:#ff454f}
 .ticker{direction:ltr;display:flex;align-items:stretch;order:1;background:transparent}
@@ -149,7 +165,6 @@ html body #center-dialog .menuList :is(button,a){display:flex;align-items:center
  .storyText .kicker{font-size:10px;padding:2px 7px}
  .storyText p{font-size:11px;-webkit-line-clamp:1}
  .storyText .read{font-size:12px;padding:4px 10px;margin:0}
- .photo .widePhoto{width:220%;left:-43%;object-position:46% 17%}
  .dots{bottom:4px;left:4px}
  .ticker>button{display:none}
  #ticker{gap:6px;padding:0}
@@ -166,9 +181,6 @@ html body #center-dialog .menuList :is(button,a){display:flex;align-items:center
  #center-dialog .center-head h2{font-size:17px}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
-.photo img:not(.widePhoto){object-position:center 6%}
-.photo img[src$="court.jpg"]{object-position:center}
-#front .photo .widePhoto{object-position:50% 23%}
 .storyText h2{-webkit-line-clamp:4}
 @media(max-width:620px){.storyText h2{font-size:clamp(16px,4.55vw,20px)}.storyText{gap:5px}.storyText p{margin:0}.storyText .read{padding:4px 8px}}
 @media(min-width:991px){#drawer #nav :is([data-hub=clubs],[data-hub=stats],[data-hub=gm],[data-51=search]){display:none}}
@@ -180,12 +192,6 @@ html body #center-dialog .menuList :is(button,a){display:flex;align-items:center
 [dir=ltr] #front .lead{direction:ltr}
 @media(max-width:990px){[dir=ltr] .brand{border-right:none!important}}
 /* Roster, salary and schedule controls */
-#front .photo .leadPhoto{object-position:50% 10%}
-#front .photo .leadPhoto:is([src$="/tatum.jpg"],[src$="/porter.jpg"],[src$="/fox.jpg"]){object-fit:contain;object-position:center;background:#0b1016}
-#front .photo .leadPhoto[src$="/court.jpg"]{object-position:center}
-#front .dots button:focus:not(:focus-visible){outline:none!important}
-#front .dots button:focus-visible{outline:2px solid #639efb!important;outline-offset:-3px;border-radius:50%}
-#front .photo .leadPhoto[src*="ld1920"]{object-position:69% 38%}
 #center-dialog #center-close,#injury-dialog-close{background:transparent!important;border:none!important;font-size:26px;line-height:1;min-width:44px;color:var(--muted)}
 .skeleton{display:grid;gap:10px;color:var(--muted);padding:12px 0}
 .skeleton i{display:block;height:15px;width:82%;background:var(--raised)}

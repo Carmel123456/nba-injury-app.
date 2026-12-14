@@ -559,7 +559,7 @@ body .home4-hero small{color:#65ead6}
 .home4 .home4-games:has(>p:only-child){display:block;min-height:0;padding:0}
 @media(min-width:900px){.home4 .arena5-actions{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:550px){.home4 .arena5-actions button{padding:10px;font-size:14px}.home4 .home4-hero h2{font-size:19px!important}}
-</style><link rel="stylesheet" href="/editorial/site.css"></head>
+</style><link rel="stylesheet" href="/editorial/site.css?v=framing2"></head>
 
 <body>
 
@@ -2475,7 +2475,8 @@ function waiting(key){
 function paintFront(){
   if(tab!=='home'||!$('front'))return;
   const active=document.activeElement;
-  const focused=$('front').contains(active)?[...$('front').querySelectorAll('button,a')].indexOf(active):-1;
+  const pointerDot=active.matches('[data-slide]:not(:focus-visible)');
+  const focused=!pointerDot&&$('front').contains(active)?[...$('front').querySelectorAll('button,a')].indexOf(active):-1;
   stripOffset=$('ticker')?.scrollLeft??stripOffset;
   renderPanel();
   if(focused>=0)$('front').querySelectorAll('button,a')[focused]?.focus({preventScroll:true});
@@ -2492,10 +2493,16 @@ const headlines={
   50773253:'דיווח: פרנץ ואגנר ייעדר לפחות שבוע עד עשרה ימים בגלל נקע בקרסול'
 };
 function newsTitle(a){
-  return lang==='he'?([a.titleHe,headlines[a.url.split('/')[7]]].find(v=>typeof v==='string'&&/[\u0590-\u05ff]/.test(v))||''):(a.originalTitle||a.titleHe);
+  return lang==='he'?([a.titleHe,headlines[a.url.split('/')[7]]].find(v=>typeof v==='string'&&/[\u0590-\u05ff]/.test(v))||a.originalTitle||''):(a.originalTitle||a.titleHe);
 }
 function photo(a){
-  return typeof a.image==='string'&&/^https:\/\/(?:[a-z0-9-]+\.)*(?:espncdn\.com|espn\.com)\//i.test(a.image)?a.image:'';
+  if(typeof a.image==='string'&&/^https:\/\/(?:[a-z0-9-]+\.)*(?:espncdn\.com|espn\.com)\//i.test(a.image))return a.image;
+  return coverPhoto(a);
+}
+function coverPhoto(a){
+  const title=a.originalTitle||'';
+  const match=[[/don[cč]i[cć]/i,'wide'],[/tatum|boston celtics/i,'tatum'],[/lebron/i,'james'],[/michael porter jr/i,'porter'],[/aaron fox/i,'fox']].find(([pattern])=>pattern.test(title));
+  return match?'/editorial/'+({wide:'ld1920',james:'lb1920'}[match[1]]||match[1])+'.jpg':'';
 }
 const newsKey='arena/news-he',standingKey='arena/standings';
 const newsItems=()=>feed(newsKey)?.articles?.filter(a=>{try{const u=new URL(a.url);return newsTitle(a)&&u.protocol==='https:'&&['espn.com','nba.com','hoopsrumors.com','theathletic.com','nytimes.com','marcstein.substack.com','x.com'].some(h=>u.hostname===h||u.hostname==='www.'+h);}catch{return false;}})||[];
@@ -2537,9 +2544,10 @@ function arenaNewsRank(list,now=Date.now(),includeOlder=false){
 function feature(){
   const list=newsItems();
   if(!list.length)return {html:feed(newsKey)?'<p class="quiet">'+bi('אין כתבות זמינות כרגע','No current stories')+'</p>':waiting(newsKey)};
-  const choices=arenaNewsRank(list).slice(0,4);
+  const ranked=arenaNewsRank(list);
+  const choices=(ranked.length?ranked:arenaNewsRank(list,Date.now(),true)).slice(0,4);
   if(!choices.length)return {html:'<p class="quiet">'+bi('אין כותרות עדכניות כרגע','No fresh headlines right now')+'</p>'};
-  const a=choices[slide%choices.length],src=photo(a)||'/editorial/court.jpg';
+  const a=choices[slide%choices.length],src=coverPhoto(a)||'/editorial/court.jpg';
   return {a,html:'<div class="storyText"><span class="kicker">'+(a.isBreaking&&Date.now()-Date.parse(a.published)<7200000?bi('חדשות מתפרצות','BREAKING'):bi('ראשי','FEATURE'))+'</span><h2 dir="auto">'+esc(newsTitle(a))+'</h2><p dir="auto">'+esc((lang==='he'&&/[\u0590-\u05ff]/.test(a.descriptionHe||'')&&a.descriptionHe)||[a.source||'ESPN',a.reporter,age(a)].filter(Boolean).join(' · '))+'</p><a class="read" target="_blank" rel="noopener" href="'+esc(a.url)+'">'+bi('לכתבה המלאה','Read article')+' <span>→</span></a></div>'+
     '<div class="photo">'+(src?'<img fetchpriority="high" decoding="async" '+(src.startsWith('/editorial/')&&src.includes('1920')?'srcset="'+esc(src.replace('1920','960'))+' 960w, '+esc(src)+' 1920w" sizes="(max-width: 620px) 60vw, 52vw"':'')+' class="leadPhoto" alt="" onerror="this.onerror=null;this.removeAttribute(&quot;srcset&quot;);this.src=&quot;/editorial/court.jpg&quot;" src="'+esc(src)+'">':'<img alt="" src="/icon-192.png">')+
     '<div class="dots">'+choices.map((x,i)=>'<button aria-label="'+esc(newsTitle(x))+'" data-slide="'+i+'" aria-pressed="'+(x===a)+'"></button>').join('')+'</div></div>'};
