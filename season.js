@@ -8,7 +8,7 @@ function normalize(event,type){
     id:String(t.team?.id||''),name:t.team?.displayName||'TBD',side:t.homeAway,
     score:t.score?.displayValue??t.score?.value??null
   }));
-  return {id:String(event.id),type,date,tbd,state:status.type?.state||'pre',status:status.type?.name||'',
+  return {id:String(event.id),venue:c.venue?.id||null,type,date,tbd,state:status.type?.state||'pre',status:status.type?.name||'',
     completed:!!status.type?.completed,period:status.period,clock:status.displayClock,teams};
 }
 async function limited(items,limit,run){

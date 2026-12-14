@@ -12,3 +12,27 @@ function aggregate(games){
  return {played,totals:Object.fromEntries(fields.map(k=>[k,complete(k)?totals[k]:null])),averages:Object.fromEntries(fields.map(k=>[k,complete(k)?totals[k]/played:null])),fgPct:pct('fgm','fga'),threePct:pct('fg3m','fg3a'),ftPct:pct('ftm','fta'),coverage:played&&fields.every(complete)?'complete':'partial'};
 }
 module.exports={aggregate};
+function fromBox(gameId,completed,s){
+ const number=x=>x==null||String(x).trim()===''||!Number.isFinite(Number(x))?null:Number(x);
+ const row={id:gameId,completed,played:!!s};
+ if(!s)return row;
+ for(const key of fields)row[key]=number(s[key.toUpperCase()]);
+ row.tov=number(s.TO??s.TOV);
+ const match=/^(\d+):([0-5]\d)$/.exec(s.MIN);
+ row.minutes=match?Number(match[1])+Number(match[2])/60:number(s.MIN);
+ if(!Object.values(s).some(v=>number(v)!==null))row.played=false;
+ return row;
+}
+function scoreChanges(plays){
+ const seen=new Set();let previous=null,changes=0;
+ for(const p of plays){
+  if(!p.id||seen.has(p.id)||![p.homeScore,p.awayScore].every(n=>Number.isInteger(n)&&n>=0))continue;
+  seen.add(p.id);
+  const lead=Math.sign(p.homeScore-p.awayScore);
+  if(lead&&previous&&lead!==previous)changes++;
+  if(lead)previous=lead;
+ }
+ return {leadChanges:seen.size?changes:null,observations:seen.size,coverage:'provided_plays_only'};
+}
+module.exports.fromBox=fromBox;
+module.exports.scoreChanges=scoreChanges;

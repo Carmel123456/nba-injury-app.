@@ -15,3 +15,35 @@ function standings(teams,games){
  return {rows:result,rejected,coverage:'provided_games_only',officialTieBreaks:false};
 }
 module.exports={standings};
+function table(games){
+ const ids=new Set(),results=[],seen=new Set(),remaining=new Map(),names=new Map();
+ const score=v=>/^\d+$/.test(String(v))?Number(v):null;
+ for(const g of games){
+  if(g.type!==2||!g.id||seen.has(g.id))continue;
+  const h=g.teams.find(t=>t.side==='home'),a=g.teams.find(t=>t.side==='away');
+  if(!h?.id||!a?.id||a.id===h.id)continue;
+  seen.add(g.id);
+  for(const t of [h,a]){
+   ids.add(t.id);names.set(t.id,t.name);
+   if(!g.completed&&!/CANCEL/.test(g.status))remaining.set(t.id,(remaining.get(t.id)||0)+1);
+  }
+  results.push({id:g.id,home:h.id,away:a.id,completed:g.completed,homeScore:score(h.score),awayScore:score(a.score)});
+ }
+ const result=standings([...ids],results);
+ for(const r of result.rows){
+  r.name=names.get(r.id);r.remaining=remaining.get(r.id)||0;r.maxWins=r.wins+r.remaining;
+  const linked=result.rows.filter(x=>x.pct!==null&&x.pct===r.pct);
+  r.headToHead=null;
+  if(linked.length!==2)continue;
+  const pair=linked.map(x=>x.id);
+  const meetings=results.filter(g=>pair.includes(g.home)&&pair.includes(g.away));
+  const direct=standings(pair,meetings);
+  if(!direct.rejected&&meetings.length&&meetings.every(g=>g.completed)){
+   const record=direct.rows.find(x=>x.id===r.id);
+   r.headToHead=record.pct;r.tieUnresolved=record.tieUnresolved;
+  }
+ }
+ result.rows.sort((a,b)=>(b.pct??-1)-(a.pct??-1)||(b.headToHead??0)-(a.headToHead??0));
+ return result;
+}
+module.exports.table=table;

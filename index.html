@@ -559,7 +559,7 @@ body .home4-hero small{color:#65ead6}
 .home4 .home4-games:has(>p:only-child){display:block;min-height:0;padding:0}
 @media(min-width:900px){.home4 .arena5-actions{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:550px){.home4 .arena5-actions button{padding:10px;font-size:14px}.home4 .home4-hero h2{font-size:19px!important}}
-</style><link rel="stylesheet" href="/editorial/site.css?v=framing2"></head>
+</style><link rel="stylesheet" href="/editorial/site.css?v=framing2"><script defer src="/trade-rules.js"></script></head>
 
 <body>
 
@@ -2926,15 +2926,8 @@ function tradeView(){
       const out=sum(leaving),inc=sum(incoming),delta=inc!=null&&out!=null?inc-out:null;
       const total=amount(d?.totals['Active Salary']?.[0]);
       const apron=amount(d?.totals['Apron Total']?.[0]),cap=amount(d?.totals['Salary Cap']?.[0]);
-      const first=209015000,second=221686000;
-      let limit=null,reason='';
-      if(out!=null&&inc!=null&&apron!=null&&cap!=null&&endYear()===2027){
-        const room=Math.max(0,cap-apron);
-        const matchingLimit=out<=7500000?2*out+250000:out<=29000000?out+7500000:1.25*out+250000;
-        limit=apron>=first?out:Math.max(out+room,Math.min(matchingLimit,out+Math.max(0,first-apron)));
-        if(apron>=second&&leaving.length>1&&inc>0)reason=bi('מעל הסף השני: נדרש אימות איחוד חוזים','Second apron: aggregation requires review');
-      }
-      const state=limit==null?'unknown':inc>limit?'fail':reason?'unknown':'pass';
+      const {limit,state,aggregation}=window.arenaTrade.matchSalary({year:endYear(),out,inc,apron,cap,count:leaving.length});
+      const reason=aggregation?bi('מעל הסף השני: נדרש אימות איחוד חוזים','Second apron: aggregation requires review'):'';
       checks.push({team,state,limit,inc,reason});
 
       $('payroll'+i).innerHTML='<div class="sheetSummary">'+teamLogo(team)+'<b>'+esc(teamName(team))+'</b><small dir="ltr">JJNBA · '+esc(d?.date||'—')+'</small>'+
@@ -2945,7 +2938,7 @@ function tradeView(){
       (chosen.length<2?'<p>'+bi('בחרו לפחות שתי קבוצות כדי להשלים עסקה','Choose at least two teams to complete a trade')+'</p>':'')+(sum(trade51)==null?'<p>'+bi('חסר שכר מאומת. לא ניתן להשלים את ההשוואה.','Missing salaries prevent full comparison.')+'</p>':'');
     const verdict=$('tradeVerdict');
     const ready=chosen.length>=2&&(trade51.length>0||draftAssetsTrade.length>0)&&trade51.every(p=>chosen.includes(destinations.get(p.id)));
-    const state=!ready?'unknown':checks.some(c=>c.state==='fail')?'fail':checks.some(c=>c.state==='unknown')?'unknown':'pass';
+    const state=!ready?'unknown':checks.some(c=>c.state==='fail')?'fail':draftAssetsTrade.length||checks.some(c=>c.state==='unknown')?'unknown':'pass';
     verdict.innerHTML='<section class="dealBoard"><div class="dealBoardHeader"><strong>'+bi('העסקה שלך','Your trade')+'</strong><span class="dealState '+state+'">'+(!ready?bi('בבנייה','Building'):state==='fail'?bi('חריגת שכר','Salary mismatch'):state==='pass'?bi('התאמת שכר תקינה','Salary match'):bi('נדרשת בדיקה','Review required'))+'</span></div><div class="dealBoardTeams">'+tradeSlots.map((team,i)=>{
       const c=checks.find(x=>x.team===team),incoming=trade51.filter(p=>destinations.get(p.id)===team&&team),outgoing=trade51.filter(p=>canonicalTeam(p.team)===team&&team);
       return '<article class="dealBoardTeam"><header>'+teamLogo(team)+'<strong>'+esc(team?teamName(team):bi('קבוצה '+(i+1),'Team '+(i+1)))+'</strong></header><small>'+bi('מקבלת','Receives')+'</small>'+ (incoming.length?incoming.map(p=>'<div class="dealPlayer">'+portrait(p.id)+'<span>'+esc(translatedName(p.name,p.id))+'</span><bdi>'+esc(fmt(sum([p])))+'</bdi></div>').join(''):'<p class="dealEmpty">'+bi('טרם נבחרו שחקנים','No players selected')+'</p>')+draftAssetsTrade.filter(p=>p.to===team).map(p=>'<div class="dealPlayer dealPick">'+teamLogo(p.from)+'<span>'+esc(p.year)+' · '+(p.round==='1'?bi('סיבוב ראשון','First round'):bi('סיבוב שני','Second round'))+'<small>'+esc(teamName(p.from))+' · '+(p.protection==='none'?bi('ללא הגנה','Unprotected'):'Top '+esc(p.protection))+' · '+bi('היפותטי','Hypothetical')+'</small></span><button type="button" data-remove-pick="'+draftAssetsTrade.indexOf(p)+'">'+bi('הסר','Remove')+'</button></div>').join('')+'<div class="dealMoney"><span>'+bi('שכר יוצא','Outgoing')+'</span><bdi>'+esc(fmt(sum(outgoing)))+'</bdi><span>'+bi('שכר נכנס','Incoming')+'</span><bdi>'+esc(fmt(sum(incoming)))+'</bdi></div>'+(ready&&c?'<div class="dealLimit '+c.state+'">'+(c.limit==null?bi('נתוני שכר חסרים','Salary data missing'):bi('תקרת קליטה משוערת: ','Estimated incoming limit: ')+esc(fmt(c.limit)))+(c.state==='fail'?'<strong>'+bi('חריגה: ','Excess: ')+esc(fmt(c.inc-c.limit))+'</strong>':'')+(c.reason?'<small>'+esc(c.reason)+'</small>':'')+'</div>':'')+'</article>';
