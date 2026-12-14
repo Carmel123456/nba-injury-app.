@@ -2478,9 +2478,7 @@ function newsTitle(a){
   return lang==='he'?(a.titleHe||headlines[a.url.split('/')[7]]||a.originalTitle):(a.originalTitle||a.titleHe);
 }
 function photo(a){
-  const title=a.originalTitle||'';
-  const match=[[/don[cč]i[cć]/i,'wide'],[/tatum|boston celtics/i,'tatum'],[/lebron/i,'james'],[/porter jr/i,'porter'],[/aaron fox/i,'fox']].find(([pattern])=>pattern.test(title));
-  return match?'/editorial/'+({wide:'ld1920',james:'lb1920'}[match[1]]||match[1])+'.jpg':'';
+  return typeof a.image==='string'&&/^https:\/\/(?:[a-z0-9-]+\.)*(?:espncdn\.com|espn\.com)\//i.test(a.image)?a.image:'';
 }
 const newsKey='arena/news-he',standingKey='arena/standings';
 const newsItems=()=>feed(newsKey)?.articles?.filter(a=>newsTitle(a)&&/^https:\/\/(www\.)?espn\.com\//i.test(a.url))||[];
@@ -2494,16 +2492,16 @@ function feature(){
   const list=newsItems();
   if(!list.length)return {html:feed(newsKey)?'<p class="quiet">'+bi('אין כתבות זמינות כרגע','No current stories')+'</p>':waiting(newsKey)};
   const choices=list.filter(a=>photo(a)&&Date.now()-Date.parse(a.published)<86400000)
-    .sort((a,b)=>Number(photo(b).endsWith('/ld1920.jpg'))-Number(photo(a).endsWith('/ld1920.jpg'))).slice(0,4);
+    .sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)).slice(0,4);
   if(!choices.length)choices.push(...list.slice(0,4));
   const a=choices[slide%choices.length],src=photo(a)||'/editorial/court.jpg';
   return {a,html:'<div class="storyText"><span class="kicker">'+bi('ראשי','FEATURE')+'</span><h2 dir="auto">'+esc(newsTitle(a))+'</h2><p dir="auto">'+esc((lang==='he'&&a.descriptionHe)||['ESPN',a.reporter,age(a)].filter(Boolean).join(' · '))+'</p><a class="read" target="_blank" rel="noopener" href="'+esc(a.url)+'">'+bi('לכתבה המלאה','Read article')+' <span>→</span></a></div>'+
-    '<div class="photo">'+(src?'<img fetchpriority="high" decoding="async" '+(src.includes('1920')?'srcset="'+esc(src.replace('1920','960'))+' 960w, '+esc(src)+' 1920w" sizes="(max-width: 620px) 60vw, 52vw"':'')+' class="leadPhoto" alt="" onerror="this.onerror=null;this.removeAttribute(&quot;srcset&quot;);this.src=&quot;/editorial/court.jpg&quot;" src="'+esc(src)+'">':'<img alt="" src="/icon-192.png">')+
+    '<div class="photo">'+(src?'<img fetchpriority="high" decoding="async" '+(src.startsWith('/editorial/')&&src.includes('1920')?'srcset="'+esc(src.replace('1920','960'))+' 960w, '+esc(src)+' 1920w" sizes="(max-width: 620px) 60vw, 52vw"':'')+' class="leadPhoto" alt="" onerror="this.onerror=null;this.removeAttribute(&quot;srcset&quot;);this.src=&quot;/editorial/court.jpg&quot;" src="'+esc(src)+'">':'<img alt="" src="/icon-192.png">')+
     '<div class="dots">'+choices.map((x,i)=>'<button aria-label="'+esc(newsTitle(x))+'" data-slide="'+i+'" aria-pressed="'+(x===a)+'"></button>').join('')+'</div></div>'};
 }
 function latest(a){
   return '<section class="desk latest"><button class="heading" data-51="news">'+bi('חדשות אחרונות','Latest news')+'<span>←</span></button>'+
-  (newsItems().filter(x=>x!==a).slice(0,3).map(x=>'<a target="_blank" rel="noopener" href="'+esc(x.url)+'"><img loading="lazy" alt="" onerror="this.onerror=null;this.src=&quot;/editorial/court.jpg&quot;" src="'+esc(photo(x).replace('1920','960')||'/editorial/court.jpg')+'"><div><b dir="auto">'+esc(newsTitle(x))+'</b><small>'+esc(age(x))+'</small></div></a>').join('')||waiting(newsKey))+'</section>';
+  (newsItems().filter(x=>x!==a).slice(0,3).map(x=>'<a target="_blank" rel="noopener" href="'+esc(x.url)+'"><img loading="lazy" alt="" onerror="this.onerror=null;this.src=&quot;/editorial/court.jpg&quot;" src="'+esc(photo(x)||'/editorial/court.jpg')+'"><div><b dir="auto">'+esc(newsTitle(x))+'</b><small>'+esc(age(x))+'</small></div></a>').join('')||waiting(newsKey))+'</section>';
 }
 function teamEntries(){
   return (feed(standingKey)?.children||[]).flatMap(g=>g.standings?.entries||[]).filter(e=>e.team);
@@ -2637,6 +2635,18 @@ async function globalSearch(value){
   await Promise.all([refreshFeed('arena/directory'),refreshFeed(newsKey),refreshFeed(standingKey)]);draw();
 }
 
+let lastManualSlide=0;
+document.addEventListener('click',e=>{if(e.target.closest('[data-slide]'))lastManualSlide=Date.now();},true);
+setInterval(()=>{
+  if(tab!=='home'||document.hidden||cd.open||drawer.open||matchMedia('(prefers-reduced-motion: reduce)').matches||Date.now()-lastManualSlide<6000)return;
+  const lead=document.querySelector('#front .lead');
+  if(!lead||lead.matches(':hover')||lead.contains(document.activeElement)||lead.querySelectorAll('[data-slide]').length<2)return;
+  slide++;
+  const story=feature();
+  lead.innerHTML=story.html;
+  const latestPanel=document.querySelector('#front .latest');
+  if(latestPanel)latestPanel.outerHTML=latest(story.a);
+},6000);
 setInterval(()=>{if(tab==='home'&&!document.hidden)loadHome();},30000);
 
 
