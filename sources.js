@@ -37,7 +37,7 @@ let cached, retryAt=0;
 async function official(teams){
   const day=east(new Date());
   if(Date.now()<retryAt)return cached?.day===day?cached:null;
-  retryAt=Date.now()+300000;
+  retryAt=Date.now()+60000;
   const page=await download('https://www.nba.com/players/injury-report',3000000);
   const links=page.toString().match(/https:\/\/ak-static\.cms\.nba\.com\/referee\/injury\/Injury-Report_\d{4}-\d\d-\d\d_\d\d_\d\d[AP]M\.pdf/g)||[];
   const stamp=new Intl.DateTimeFormat('en-GB',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit'}).format(new Date()).split(':').map(Number);
@@ -55,7 +55,8 @@ async function official(teams){
     const [y,m,d]=day.split('-');
     if(!text.startsWith('Injury Report: '+m+'/'+d+'/'+y.slice(2)))throw Error('Wrong date');
     const rows=parseReport(text,[...teams,'Los Angeles Clippers'],day);
-    return cached={rows,url,day};
+    if(!rows.size)throw Error('No parsed official injury rows');
+    return cached={rows,url,day,checkedAt:Date.now()};
   }finally{await parser.destroy();}
 }
 function combine(raw,report){
