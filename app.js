@@ -262,6 +262,21 @@ app.get('/api/database-health', async (req,res) => {
   try { await db('?select=endpoint&limit=1'); res.json({ok:true}); }
   catch { res.status(503).json({ok:false}); }
 });
+const draftLedger = require('./draft-engine/ledger');
+app.get('/api/arena/draft-assets/:team', async (req,res)=>{
+  const team=req.params.team.toUpperCase();
+  res.set('Cache-Control','no-store');
+  try{draftLedger.inventory([],team);}catch{return res.status(400).json({error:'Unknown team'});}
+  try{
+    if(!dbUrl||!dbKey)throw Error('Missing configuration');
+    const url=dbUrl.replace(/\/$/,'')+'/rest/v1/arena_draft_assets?select=*&holder_team=eq.'+encodeURIComponent(team)+'&status=eq.verified&limit=500';
+    const response=await fetch(url,{headers:{apikey:dbKey},signal:AbortSignal.timeout(8000)});
+    if(!response.ok)throw Error('Database unavailable');
+    const rows=await response.json();
+    if(!Array.isArray(rows)||rows.length>=500)throw Error('Incomplete inventory');
+    res.json({team,assets:draftLedger.inventory(rows,team),coverage:'partial',fullCbaValidated:false});
+  }catch{res.status(503).json({error:'Draft inventory unavailable'});}
+});
 const sendFile = (name) => (req, res) => res.sendFile(path.join(__dirname, name));
 app.get('/', sendFile('index.html'));
 app.get('/index.html', sendFile('index.html'));
