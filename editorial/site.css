@@ -293,3 +293,12 @@ html body .injury-player-link{color:var(--ink);text-decoration:underline;text-de
 
 .tradeVerdict{border:1px solid var(--line);border-inline-start:4px solid #b88a32;padding:14px;margin:12px 0;border-radius:8px;background:var(--surface)}
 .tradeVerdict.fail{border-inline-start-color:#d94747}.tradeVerdict.pass{border-inline-start-color:#26956b}.tradeVerdict.fail>strong{color:#d94747}.tradeVerdict.pass>strong{color:#26956b}.tradeVerdict small{display:block;color:var(--muted);margin-top:8px}.tradeCheck,.draftClub{display:flex;align-items:center;gap:8px}.tradeCheck{margin-top:10px}.tradeCheck img,.draftClub img{width:30px;height:30px;object-fit:contain;flex:none}.draftClub{min-width:120px}
+
+/* Primary trade result, before roster controls */
+#tradeVerdict{position:sticky;top:0;z-index:4;background:var(--surface);padding:4px 0 8px}
+#tradeVerdict .tradeVerdict{margin:0;padding:16px;border-inline-start-width:5px}
+#tradeVerdict .tradeVerdict>strong{display:block;font-size:clamp(17px,2.5vw,23px);line-height:1.35;font-weight:800}
+#tradeVerdict .tradeVerdict.fail{background:color-mix(in srgb,var(--surface) 93%,#d94747)}
+#tradeVerdict .tradeVerdict.pass{background:color-mix(in srgb,var(--surface) 93%,#26956b)}
+#tradeVerdict .tradeCheck{font-size:13px;line-height:1.4}
+@media(max-width:620px){#tradeVerdict .tradeVerdict{padding:10px 12px}#tradeVerdict .tradeCheck{margin-top:5px}#tradeVerdict .tradeCheck img{width:22px;height:22px}#tradeVerdict .tradeVerdict small{font-size:11px;line-height:1.3}}
