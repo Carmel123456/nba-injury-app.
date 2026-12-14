@@ -1304,3 +1304,116 @@ app.post('/api/arena/suggest',async(req,res)=>{
     res.json(await pending);
   });
 })();
+
+app.use('/editorial',express.static(path.join(__dirname,'editorial'),{index:false,maxAge:'1h'}));
+const impact=require('./impact');
+const reports=new Map();
+async function impactReport(team){
+  const path='teams/'+team+'/schedule';
+  const schedule=await centerFetch('arena:'+path,arenaBase+path,600000);
+  const year=schedule.season?.year;
+  if(schedule.season?.type!==2||!year)throw Error('Missing regular season');
+  const ids=[...new Set(schedule.events.filter(e=>e.competitions?.[0]?.status?.type?.completed&&e.seasonType?.type===2&&/^\d+$/.test(e.id))
+    .sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)).map(e=>String(e.id)))].slice(0,12);
+  const games=[];
+  for(let i=0;i<ids.length;i+=2){
+    await Promise.allSettled(ids.slice(i,i+2).map(async id=>{
+      const key='game:'+id;
+      const cached=centerCache.get(key)?.data;
+      const data=cached?.header?.competitions?.[0]?.status?.type?.completed?cached:
+        await json52(arenaBase+'summary?event='+id);
+      games.push(impact.sample(data,team,id,year));
+    }));
+  }
+  if(ids.length&&!games.some(Boolean))throw Error('Unavailable');
+  return {...impact.summarize(games),requested:ids.length,year,team,updatedAt:Date.now()};
+}
+app.get('/api/arena/impact/:team',async(req,res)=>{
+  const team=req.params.team;
+  if(!/^([1-9]|[12]\d|30)$/.test(team))return res.sendStatus(400);
+  let item=reports.get(team);
+  if(!item||item.expiry<Date.now()){
+    if([...reports.values()].filter(r=>r.busy).length>=2)return res.sendStatus(429);
+    item={expiry:Date.now()+1800000,busy:true};
+    item.task=impactReport(team).finally(()=>{item.busy=false;});
+    reports.set(team,item);
+  }
+  try{res.json(await item.task);}
+  catch{item.expiry=Date.now()+60000;res.status(503).json({error:'Impact unavailable'});}
+});
+
+// Same provider and team codes used by the existing teamLogo helper.
+const clubCodes=new Set('atl bos bkn cha chi cle dal den det gs hou ind lac lal mem mia mil min no ny okc orl phi phx por sac sa tor utah wsh'.split(' '));
+const badges=new Map();
+app.get('/api/badge/:code',async(req,res)=>{
+  const code=req.params.code;
+  if(!clubCodes.has(code))return res.sendStatus(404);
+  if(!badges.has(code)){
+    const task=fetch('https://a.espncdn.com/i/teamlogos/nba/500/'+code+'.png',{signal:AbortSignal.timeout(7000),redirect:'error'}).then(async r=>{
+      if(!r.ok||!r.headers.get('content-type')?.startsWith('image/png'))throw Error();
+      const data=Buffer.from(await r.arrayBuffer());
+      if(data.length>500000||data.toString('hex',0,8)!=='89504e470d0a1a0a')throw Error();
+      return data;
+    });
+    badges.set(code,task);
+    task.then(()=>setTimeout(()=>badges.delete(code),86400000).unref(),()=>badges.delete(code));
+  }
+  try{const data=await badges.get(code);res.type('png').set('Cache-Control','public, max-age=86400').send(data);}
+  catch{res.sendStatus(503);}
+});
+
+const salarySource=require('./caps');
+const seasonSource=require('./season');
+app.get('/api/arena/pay',async(req,res)=>{
+  try{res.json(await salarySource.league());}
+  catch{res.status(503).json({error:'Salary ranking unavailable'});}
+});
+let projections;
+app.get('/api/arena/projections',async(req,res)=>{
+  if(!projections||projections.until<Date.now()){
+    const rows=[],missing=[];
+    const task=seasonSource.limited(Object.keys(TEAMS),3,async team=>{
+      try{
+        const data=await salarySource.get(team==='LA Clippers'?'Los Angeles Clippers':team);
+        rows.push({team,date:data.date,years:data.years,roster:data.roster});
+      }catch{missing.push(team);}
+    }).then(()=>({rows,missing}));
+    projections={until:Date.now()+1800000,task};
+  }
+  res.json(await projections.task);
+});
+app.get('/api/arena/season/:type',async(req,res)=>{
+  if(!/^[123]$/.test(req.params.type))return res.sendStatus(400);
+  try{
+    const data=await seasonSource.season(seasonEnd(),Number(req.params.type),arenaBase);
+    res.json(data);
+  }catch{res.status(503).json({error:'Season unavailable'});}
+});
+
+// The roster provider's current portrait endpoint. Limit cache size and parallel downloads.
+const portraits=new Map(),portraitQueue=[];
+let downloading=0;
+async function portrait(id){
+  if(downloading>=5)await new Promise(resolve=>portraitQueue.push(resolve));
+  downloading++;
+  try{
+    const r=await fetch('https://a.espncdn.com/i/headshots/nba/players/full/'+id+'.png',{redirect:'error',signal:AbortSignal.timeout(8000)});
+    if(!r.ok||!r.headers.get('content-type')?.startsWith('image/png'))throw Error();
+    const data=Buffer.from(await r.arrayBuffer());
+    if(data.length>800000||data.toString('hex',0,8)!=='89504e470d0a1a0a')throw Error();
+    return data;
+  }finally{downloading--;portraitQueue.shift()?.();}
+}
+app.get('/api/portrait/:id',async(req,res)=>{
+  const id=req.params.id;
+  if(!/^\d{1,10}$/.test(id))return res.sendStatus(400);
+  let entry=portraits.get(id);
+  if(!entry||entry.until<Date.now()){
+    if(portraitQueue.length>=80)return res.sendStatus(429);
+    if(portraits.size>=96)portraits.delete(portraits.keys().next().value);
+    entry={until:Date.now()+21600000,task:portrait(id)};
+    portraits.set(id,entry);
+  }
+  try{const image=await entry.task;res.type('png').set('Cache-Control','public,max-age=21600').send(image);}
+  catch{entry.until=Date.now()+300000;res.sendStatus(404);}
+});
