@@ -582,7 +582,7 @@ body .home4-hero small{color:#65ead6}
   <button data-tab="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M3 21v-2q0-6 9-6t9 6v2Z"/></svg></button>
   </div></header><nav id="mobileNav" aria-label="Mobile"></nav>
 
-<dialog id="drawer" aria-label="NBA ARENA"><strong>NBA ARENA</strong><button class="dismiss" aria-label="Close" onclick="this.closest('dialog').close()">×</button><nav class="nav" id="nav"></nav></dialog>
+<dialog id="drawer" aria-label="NBA ARENA"><strong>NBA ARENA</strong><button class="dismiss" aria-label="סגירת תפריט" onclick="this.closest('dialog').close()">×</button><nav class="nav" id="nav"></nav></dialog>
 
 <div id="notice" aria-live="polite"></div>
 
@@ -2475,7 +2475,7 @@ const headlines={
   50773253:'דיווח: פרנץ ואגנר ייעדר לפחות שבוע עד עשרה ימים בגלל נקע בקרסול'
 };
 function newsTitle(a){
-  return lang==='he'?(a.titleHe||headlines[a.url.split('/')[7]]||a.originalTitle):(a.originalTitle||a.titleHe);
+  return lang==='he'?([a.titleHe,headlines[a.url.split('/')[7]]].find(v=>typeof v==='string'&&/[\u0590-\u05ff]/.test(v))||''):(a.originalTitle||a.titleHe);
 }
 function photo(a){
   return typeof a.image==='string'&&/^https:\/\/(?:[a-z0-9-]+\.)*(?:espncdn\.com|espn\.com)\//i.test(a.image)?a.image:'';
@@ -2495,7 +2495,7 @@ function feature(){
     .sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)).slice(0,4);
   if(!choices.length)choices.push(...list.slice(0,4));
   const a=choices[slide%choices.length],src=photo(a)||'/editorial/court.jpg';
-  return {a,html:'<div class="storyText"><span class="kicker">'+bi('ראשי','FEATURE')+'</span><h2 dir="auto">'+esc(newsTitle(a))+'</h2><p dir="auto">'+esc((lang==='he'&&a.descriptionHe)||['ESPN',a.reporter,age(a)].filter(Boolean).join(' · '))+'</p><a class="read" target="_blank" rel="noopener" href="'+esc(a.url)+'">'+bi('לכתבה המלאה','Read article')+' <span>→</span></a></div>'+
+  return {a,html:'<div class="storyText"><span class="kicker">'+bi('ראשי','FEATURE')+'</span><h2 dir="auto">'+esc(newsTitle(a))+'</h2><p dir="auto">'+esc((lang==='he'&&/[\u0590-\u05ff]/.test(a.descriptionHe||'')&&a.descriptionHe)||['ESPN',a.reporter,age(a)].filter(Boolean).join(' · '))+'</p><a class="read" target="_blank" rel="noopener" href="'+esc(a.url)+'">'+bi('לכתבה המלאה','Read article')+' <span>→</span></a></div>'+
     '<div class="photo">'+(src?'<img fetchpriority="high" decoding="async" '+(src.startsWith('/editorial/')&&src.includes('1920')?'srcset="'+esc(src.replace('1920','960'))+' 960w, '+esc(src)+' 1920w" sizes="(max-width: 620px) 60vw, 52vw"':'')+' class="leadPhoto" alt="" onerror="this.onerror=null;this.removeAttribute(&quot;srcset&quot;);this.src=&quot;/editorial/court.jpg&quot;" src="'+esc(src)+'">':'<img alt="" src="/icon-192.png">')+
     '<div class="dots">'+choices.map((x,i)=>'<button aria-label="'+esc(newsTitle(x))+'" data-slide="'+i+'" aria-pressed="'+(x===a)+'"></button>').join('')+'</div></div>'};
 }
@@ -2588,6 +2588,7 @@ async function loadHome(){
   }finally{homeBusy=false;}
 }
 function editorialNav(){
+  $('drawer').querySelector('.dismiss')?.setAttribute('aria-label',bi('סגירת תפריט','Close menu'));
   const links=[
     ['data-tab="home"',t('home'),'home'],['data-tab="games"',t('games'),'games'],
     ['data-51="search"',bi('שחקנים','Players')],['data-hub="clubs"',bi('קבוצות','Teams')],
@@ -2660,7 +2661,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-arena5-liv
 
 
 function player54(v){const id=String(v.id||'');const yt=v.provider==='youtube'&&/^[\w-]{11}$/.test(id);if(!yt&&!/^\d{5,12}$/.test(id))return '';const url=yt?'https://www.youtube-nocookie.com/embed/'+id+'?playsinline=1&controls=1&fs=1&enablejsapi=1&origin='+encodeURIComponent(location.origin):'https://www.espn.com/core/video/iframe?id='+id;const native=!yt&&v.media&&/^https:\/\//.test(v.media);return '<div class="watch56"><button type="button" class="exit56" aria-label="Exit fullscreen">×</button><div class="screen56">'+(native?'<video controls playsinline preload="metadata" src="'+esc(v.media)+'"></video>':'<iframe title="'+esc(v.titleHe||v.title||'NBA video')+'" src="'+esc(url)+'" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>')+'</div><div class="tools56" hidden style="display:none"><button type="button" data-full56>⛶ '+bi('מסך מלא','Fullscreen')+'</button>'+(yt||native?'<label class="volume56" '+(yt?'hidden':'')+'><button type="button" data-mute56 aria-label="'+bi('השתקה','Mute')+'">🔊</button><input type="range" min="0" max="100" value="80" aria-label="'+bi('עוצמת קול','Volume')+'"></label>':'')+'</div><p class="error56" role="status" hidden></p>'+(!yt&&native?'<button class="btn" data-embed54="'+id+'">'+bi('נסה נגן ESPN','Try ESPN player')+'</button>':'')+'</div>';}
-function videoCard54(v,i,safe){let title=v.titleHe||v.title||bi('תקציר משחק','Game highlight');if(safe)title=bi('תקציר משחק','Game highlights')+' '+(i+1);const image=!safe&&/^https:\/\//.test(v.image||'')?'<img loading="lazy" alt="" src="'+esc(v.image)+'">':'';const duration=String(v.duration||'').match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);const length=duration?((+duration[1]||0)*60+(+duration[2]||0))+':'+String(+duration[3]||0).padStart(2,'0'):'';return '<article class="video56"><details><summary><div class="thumb56">'+image+'<span class="play56" aria-hidden="true">▶</span>'+(length?'<span class="length56">'+esc(length)+'</span>':'')+'</div><div class="meta56"><h3 dir="auto">'+esc(title)+'</h3><small>'+esc(String(v.published||'').slice(0,10))+' · '+esc(v.source||'ESPN')+'</small></div></summary><div data-player54="'+esc(v.id)+'"></div></details></article>';}
+function videoCard54(v,i,safe){let title=lang==='he'?(/[\u0590-\u05ff]/.test(v.titleHe||'')?v.titleHe:'תקציר משחק'):v.title||v.titleHe||'Game highlight';if(safe)title=bi('תקציר משחק','Game highlights')+' '+(i+1);const image=!safe&&/^https:\/\//.test(v.image||'')?'<img loading="lazy" alt="" src="'+esc(v.image)+'">':'';const duration=String(v.duration||'').match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);const length=duration?((+duration[1]||0)*60+(+duration[2]||0))+':'+String(+duration[3]||0).padStart(2,'0'):'';return '<article class="video56"><details><summary><div class="thumb56">'+image+'<span class="play56" aria-hidden="true">▶</span>'+(length?'<span class="length56">'+esc(length)+'</span>':'')+'</div><div class="meta56"><h3 dir="auto">'+esc(title)+'</h3><small>'+esc(String(v.published||'').slice(0,10))+' · '+esc(v.source||'ESPN')+'</small></div></summary><div data-player54="'+esc(v.id)+'"></div></details></article>';}
 let ytLoader56;const players56=new Map();let volume56=80;try{const saved=localStorage.getItem('arenaVolume56');if(saved!==null)volume56=Math.max(0,Math.min(100,Number(saved)||0));}catch(e){}
 function youtube56(){if(window.YT?.Player)return Promise.resolve(window.YT);if(!ytLoader56)ytLoader56=new Promise((resolve,reject)=>{const old=window.onYouTubeIframeAPIReady;window.onYouTubeIframeAPIReady=()=>{try{old?.();}finally{resolve(window.YT);}};const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.onerror=()=>{ytLoader56=null;reject(new Error('YouTube API'));};document.head.append(script);setTimeout(()=>{if(!window.YT?.Player){ytLoader56=null;reject(new Error('YouTube timeout'));}},12000);});return ytLoader56;}
 function stop56(slot){const p=players56.get(slot);if(p){try{p.destroy();}catch(e){}players56.delete(slot);}slot.innerHTML='';}
