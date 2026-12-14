@@ -2498,10 +2498,12 @@ function arenaNewsRank(list,now=Date.now()){
     const event=/trade|injur|out for|suspend|signs|record|playoff|טרייד|פציע|ייעדר|השעי|חתם|שיא|פלייאוף/i.test(content);
     const star=/don[cč]i[cć]|joki[cć]|wembanyama|lebron|curry|giannis|דונצ|יוקיץ|וומבניאמה|לברון|קרי|יאניס/i.test(content);
     const rumor=/rumou?r|could|might|שמועה|עשוי|ייתכן/i.test(title);
-    const importance=major?35:event?27:14;
-    const impact=major?15:event?11:5;
+    const breaking=a.isBreaking===true&&hours<=2&&!rumor;
+    const classified=['trade','injury','record','contract'].includes(a.category);
+    const importance=major||breaking?35:event||classified?27:14;
+    const impact=major||breaking?15:event||classified?11:5;
     const interest=star?15:8;
-    const ttl=major?12:event?6:3;
+    const ttl=major||breaking?12:event||classified?6:3;
     const score=importance+impact+interest+10+25*Math.max(0,1-hours/ttl)-(rumor?5:0);
     const words=new Set(title.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu,' ').split(/\s+/).filter(w=>w.length>3));
     return {a,hours,ttl,score,words};
@@ -2519,7 +2521,7 @@ function feature(){
   const choices=arenaNewsRank(list).slice(0,4);
   if(!choices.length)return {html:'<p class="quiet">'+bi('אין כותרות עדכניות כרגע','No fresh headlines right now')+'</p>'};
   const a=choices[slide%choices.length],src=photo(a)||'/editorial/court.jpg';
-  return {a,html:'<div class="storyText"><span class="kicker">'+bi('ראשי','FEATURE')+'</span><h2 dir="auto">'+esc(newsTitle(a))+'</h2><p dir="auto">'+esc((lang==='he'&&/[\u0590-\u05ff]/.test(a.descriptionHe||'')&&a.descriptionHe)||['ESPN',a.reporter,age(a)].filter(Boolean).join(' · '))+'</p><a class="read" target="_blank" rel="noopener" href="'+esc(a.url)+'">'+bi('לכתבה המלאה','Read article')+' <span>→</span></a></div>'+
+  return {a,html:'<div class="storyText"><span class="kicker">'+(a.isBreaking&&Date.now()-Date.parse(a.published)<7200000?bi('חדשות מתפרצות','BREAKING'):bi('ראשי','FEATURE'))+'</span><h2 dir="auto">'+esc(newsTitle(a))+'</h2><p dir="auto">'+esc((lang==='he'&&/[\u0590-\u05ff]/.test(a.descriptionHe||'')&&a.descriptionHe)||['ESPN',a.reporter,age(a)].filter(Boolean).join(' · '))+'</p><a class="read" target="_blank" rel="noopener" href="'+esc(a.url)+'">'+bi('לכתבה המלאה','Read article')+' <span>→</span></a></div>'+
     '<div class="photo">'+(src?'<img fetchpriority="high" decoding="async" '+(src.startsWith('/editorial/')&&src.includes('1920')?'srcset="'+esc(src.replace('1920','960'))+' 960w, '+esc(src)+' 1920w" sizes="(max-width: 620px) 60vw, 52vw"':'')+' class="leadPhoto" alt="" onerror="this.onerror=null;this.removeAttribute(&quot;srcset&quot;);this.src=&quot;/editorial/court.jpg&quot;" src="'+esc(src)+'">':'<img alt="" src="/icon-192.png">')+
     '<div class="dots">'+choices.map((x,i)=>'<button aria-label="'+esc(newsTitle(x))+'" data-slide="'+i+'" aria-pressed="'+(x===a)+'"></button>').join('')+'</div></div>'};
 }
