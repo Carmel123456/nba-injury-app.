@@ -1304,3 +1304,60 @@ app.post('/api/arena/suggest',async(req,res)=>{
     res.json(await pending);
   });
 })();
+
+app.use('/editorial',express.static(path.join(__dirname,'editorial'),{index:false,maxAge:'1h'}));
+const impact=require('./impact');
+const reports=new Map();
+async function impactReport(team){
+  const path='teams/'+team+'/schedule';
+  const schedule=await centerFetch('arena:'+path,arenaBase+path,600000);
+  const year=schedule.season?.year;
+  if(schedule.season?.type!==2||!year)throw Error('Missing regular season');
+  const ids=[...new Set(schedule.events.filter(e=>e.competitions?.[0]?.status?.type?.completed&&e.seasonType?.type===2&&/^\d+$/.test(e.id))
+    .sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)).map(e=>String(e.id)))].slice(0,12);
+  const games=[];
+  for(let i=0;i<ids.length;i+=2){
+    await Promise.allSettled(ids.slice(i,i+2).map(async id=>{
+      const key='game:'+id;
+      const cached=centerCache.get(key)?.data;
+      const data=cached?.header?.competitions?.[0]?.status?.type?.completed?cached:
+        await json52(arenaBase+'summary?event='+id);
+      games.push(impact.sample(data,team,id,year));
+    }));
+  }
+  if(ids.length&&!games.some(Boolean))throw Error('Unavailable');
+  return {...impact.summarize(games),requested:ids.length,year,team,updatedAt:Date.now()};
+}
+app.get('/api/arena/impact/:team',async(req,res)=>{
+  const team=req.params.team;
+  if(!/^([1-9]|[12]\d|30)$/.test(team))return res.sendStatus(400);
+  let item=reports.get(team);
+  if(!item||item.expiry<Date.now()){
+    if([...reports.values()].filter(r=>r.busy).length>=2)return res.sendStatus(429);
+    item={expiry:Date.now()+1800000,busy:true};
+    item.task=impactReport(team).finally(()=>{item.busy=false;});
+    reports.set(team,item);
+  }
+  try{res.json(await item.task);}
+  catch{item.expiry=Date.now()+60000;res.status(503).json({error:'Impact unavailable'});}
+});
+
+// Same provider and team codes used by the existing teamLogo helper.
+const clubCodes=new Set('atl bos bkn cha chi cle dal den det gs hou ind lac lal mem mia mil min no ny okc orl phi phx por sac sa tor utah wsh'.split(' '));
+const badges=new Map();
+app.get('/api/badge/:code',async(req,res)=>{
+  const code=req.params.code;
+  if(!clubCodes.has(code))return res.sendStatus(404);
+  if(!badges.has(code)){
+    const task=fetch('https://a.espncdn.com/i/teamlogos/nba/500/'+code+'.png',{signal:AbortSignal.timeout(7000),redirect:'error'}).then(async r=>{
+      if(!r.ok||!r.headers.get('content-type')?.startsWith('image/png'))throw Error();
+      const data=Buffer.from(await r.arrayBuffer());
+      if(data.length>500000||data.toString('hex',0,8)!=='89504e470d0a1a0a')throw Error();
+      return data;
+    });
+    badges.set(code,task);
+    task.then(()=>setTimeout(()=>badges.delete(code),86400000).unref(),()=>badges.delete(code));
+  }
+  try{const data=await badges.get(code);res.type('png').set('Cache-Control','public, max-age=86400').send(data);}
+  catch{res.sendStatus(503);}
+});
