@@ -1361,3 +1361,59 @@ app.get('/api/badge/:code',async(req,res)=>{
   try{const data=await badges.get(code);res.type('png').set('Cache-Control','public, max-age=86400').send(data);}
   catch{res.sendStatus(503);}
 });
+
+const salarySource=require('./caps');
+const seasonSource=require('./season');
+app.get('/api/arena/pay',async(req,res)=>{
+  try{res.json(await salarySource.league());}
+  catch{res.status(503).json({error:'Salary ranking unavailable'});}
+});
+let projections;
+app.get('/api/arena/projections',async(req,res)=>{
+  if(!projections||projections.until<Date.now()){
+    const rows=[],missing=[];
+    const task=seasonSource.limited(Object.keys(TEAMS),3,async team=>{
+      try{
+        const data=await salarySource.get(team==='LA Clippers'?'Los Angeles Clippers':team);
+        rows.push({team,date:data.date,years:data.years,roster:data.roster});
+      }catch{missing.push(team);}
+    }).then(()=>({rows,missing}));
+    projections={until:Date.now()+1800000,task};
+  }
+  res.json(await projections.task);
+});
+app.get('/api/arena/season/:type',async(req,res)=>{
+  if(!/^[123]$/.test(req.params.type))return res.sendStatus(400);
+  try{
+    const data=await seasonSource.season(seasonEnd(),Number(req.params.type),arenaBase);
+    res.json(data);
+  }catch{res.status(503).json({error:'Season unavailable'});}
+});
+
+// The roster provider's current portrait endpoint. Limit cache size and parallel downloads.
+const portraits=new Map(),portraitQueue=[];
+let downloading=0;
+async function portrait(id){
+  if(downloading>=5)await new Promise(resolve=>portraitQueue.push(resolve));
+  downloading++;
+  try{
+    const r=await fetch('https://a.espncdn.com/i/headshots/nba/players/full/'+id+'.png',{redirect:'error',signal:AbortSignal.timeout(8000)});
+    if(!r.ok||!r.headers.get('content-type')?.startsWith('image/png'))throw Error();
+    const data=Buffer.from(await r.arrayBuffer());
+    if(data.length>800000||data.toString('hex',0,8)!=='89504e470d0a1a0a')throw Error();
+    return data;
+  }finally{downloading--;portraitQueue.shift()?.();}
+}
+app.get('/api/portrait/:id',async(req,res)=>{
+  const id=req.params.id;
+  if(!/^\d{1,10}$/.test(id))return res.sendStatus(400);
+  let entry=portraits.get(id);
+  if(!entry||entry.until<Date.now()){
+    if(portraitQueue.length>=80)return res.sendStatus(429);
+    if(portraits.size>=96)portraits.delete(portraits.keys().next().value);
+    entry={until:Date.now()+21600000,task:portrait(id)};
+    portraits.set(id,entry);
+  }
+  try{const image=await entry.task;res.type('png').set('Cache-Control','public,max-age=21600').send(image);}
+  catch{entry.until=Date.now()+300000;res.sendStatus(404);}
+});

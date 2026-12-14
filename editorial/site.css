@@ -179,3 +179,69 @@ html body #center-dialog .menuList :is(button,a){display:flex;align-items:center
 [dir=ltr] .brand{border-left:none!important;border-right:1px solid var(--line);padding-left:0!important;padding-right:18px!important}
 [dir=ltr] #front .lead{direction:ltr}
 @media(max-width:990px){[dir=ltr] .brand{border-right:none!important}}
+/* Roster, salary and schedule controls */
+#front .photo .leadPhoto{object-position:50% 39%}
+#front .photo .leadPhoto[src*="ld1920"]{object-position:69% 38%}
+#center-dialog #center-close,#injury-dialog-close{background:transparent!important;border:none!important;font-size:26px;line-height:1;min-width:44px;color:var(--muted)}
+.skeleton{display:grid;gap:10px;color:var(--muted);padding:12px 0}
+.skeleton i{display:block;height:15px;width:82%;background:var(--raised)}
+.skeleton i:nth-child(2){width:64%}
+.skeleton i:last-child{width:40%}
+.salaryLayout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:22px}
+.salaryLayout main,.salaryLayout aside,.deal,.benchRow>div{min-width:0}
+.salaryLayout aside{position:sticky;top:80px;max-height:68dvh;gap:5px}
+#clubList,.bench,#favoritePicker,#player-options{overflow:auto;overscroll-behavior:contain}
+#clubList button,#center-dialog .person,.person,.benchRow,.sheetSummary>div,.route{display:flex;align-items:center;gap:9px;padding:8px 5px;border:0;border-bottom:1px solid var(--line);background:none;text-align:start;width:100%;color:var(--ink)}
+#clubList button{font-size:14px;min-height:44px}
+#clubList button[aria-pressed=true],#clubList button:hover,.archive button[aria-pressed=true]{background:var(--raised)!important;border-inline-start:3px solid var(--accent)!important}
+.salaryLayout h2{margin:0 0 12px}
+#salaryTeam{display:none}
+#payBody .center-scroll{max-height:61dvh}
+#payBody th{position:sticky;top:0;z-index:2}
+#center-dialog #payBody td{padding:9px 12px;text-align:start}
+#payBody bdi{font-weight:700}
+#center-dialog .team-logo,.person .team-logo{width:26px;height:26px;object-fit:contain;vertical-align:middle;background:none}
+#center-dialog .archive input,.deal input,#findClub,#favoriteQuery,#player-search{min-width:0;max-width:100%;font:inherit;background:var(--bg);border:1px solid var(--line);padding:10px;color:var(--ink)}
+#favoriteQuery,#player-search,#findClub,.deal :is(input,select){width:100%}
+.person .face,.benchRow .face{width:52px;height:43px;object-fit:contain;flex:none}
+.person .who,.benchRow .who,html body #center-dialog .menuList .person button{background:none;display:block;border:none;text-align:start;min-width:0;overflow-wrap:anywhere;padding:4px;color:var(--ink)}
+.person .who,.person strong,.benchRow>div{flex:1}
+.person small,.benchRow small,.sheetSummary small{display:block;font-size:13px;color:var(--muted)}
+.person button.oneStar,html body #center-dialog .menuList .person button.oneStar,.benchRow button[data-deal]{font-size:24px;background:none;border:0;color:var(--muted);min-width:42px;min-height:44px;text-align:center}
+.person button.oneStar[aria-pressed=true],html body #center-dialog .menuList .person button.oneStar[aria-pressed=true],.benchRow button[aria-pressed=true]{color:var(--blue)}
+#center-dialog #results51 .row51{display:block;padding:0;border:0}
+#center-dialog #results51 [data-trade51]{margin:0;padding:6px}
+#favoritePicker,#player-options{display:block;max-height:54dvh}
+#dealTeams{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px;align-items:start}
+.deal{border-block-start:2px solid var(--accent);background:var(--bg);padding:12px}
+.sheetSummary{padding:8px 0}
+.sheetSummary>div,.route{justify-content:space-between;font-size:14px}
+.sheetSummary bdi{font-weight:700}
+.route select{max-width:56%;font-size:13px}
+.bench{max-height:46dvh}
+.benchRow details{font-size:13px;color:var(--muted)}
+.benchRow summary{cursor:pointer}
+#dealNotice{padding:14px 0;font-size:14px}
+.pager{align-items:center;justify-content:center}
+@media(max-width:840px){
+ .salaryLayout{display:block}
+ .salaryLayout aside{display:none}
+ #center-dialog #salaryTeam{display:block;width:100%;margin-bottom:14px}
+ #center-dialog .salaryLayout .archive>*{flex:1;min-width:110px}
+ #center-dialog .salaryLayout .archive input{flex-basis:100%}
+ #center-dialog #payBody td{padding:8px 5px;font-size:13px}
+ #center-dialog #payBody td button{max-width:120px;white-space:normal;line-height:1.3}
+ .person{gap:4px;font-size:14px}
+ .person .face{width:38px}
+ .bench{max-height:34dvh}
+}
+@media(max-width:600px){
+ #center-dialog #payBody table{min-width:0}
+ #center-dialog #payBody :is(th,td){padding:8px 3px;font-size:11px}
+ #center-dialog #payBody td:nth-child(2){white-space:normal;max-width:26vw;overflow-wrap:anywhere}
+ #center-dialog #payBody td button{font-size:12px;min-width:0}
+ #center-dialog #payBody td button[data-salary-team]:has(img){font-size:0;gap:0;margin:auto}
+ #center-dialog #payBody td button img{width:24px}
+ #center-dialog #payBody td bdi{font-size:12px}
+}
+#center-dialog #payBody .center-table :is(th,td):first-child{min-width:0;width:3ch}
