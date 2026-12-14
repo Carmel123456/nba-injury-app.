@@ -7,7 +7,7 @@ const path = require('path');
 const sources = require('./sources');
 const PORT = process.env.PORT || 3000;
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries';
-const POLL_MS = 60 * 1000;
+const POLL_MS = 30 * 1000;
 const DATA = process.env.DATA_DIR || __dirname;
 const VAPID_FILE = path.join(DATA, 'vapid.json');
 const SNAP_FILE = path.join(DATA, 'snapshot.json');
@@ -158,9 +158,10 @@ const snap = readJson(SNAP_FILE, null);
 if (snap && Array.isArray(snap.list)) prev = new Map(snap.list.map((p) => [keyOf(p), p]));
 
 const missingOnce = new Set();
+let injuryPollError=null;
 async function poll() {
   try {
-    const r = await fetch(ESPN, { headers: { 'user-agent': 'nba-injury-app' }, signal: AbortSignal.timeout(20000) });
+    const r = await fetch(ESPN, { cache:'no-store', headers: { 'user-agent': 'nba-injury-app', 'cache-control':'no-cache' }, signal: AbortSignal.timeout(20000) });
     if (!r.ok) throw new Error('http ' + r.status);
     const raw = await r.json();
     const report = process.env.NBA_REPORT_ALLOWED==='1'
@@ -169,6 +170,9 @@ async function poll() {
     const list = normalize(raw);
     if (!list.length) throw new Error('empty report');
     const now = new Map(list.map((p) => [keyOf(p), p]));
+    const fetchedAt=Date.now();
+    cache={raw,t:fetchedAt};
+    injuryPollError=null;
     if (prev) {
       for (const k of now.keys()) missingOnce.delete(k);
       for (const [k, old] of prev) { if (!now.has(k)) { if (!missingOnce.has(k)) { missingOnce.add(k); now.set(k,old); } else missingOnce.delete(k); } }
@@ -176,9 +180,10 @@ async function poll() {
       if (dbUrl && dbKey && ev.length) { console.log(ev.length + ' changes'); try { await notifyAll(ev); } catch (e) { console.error('notification delivery:', e.message); } }
     }
     prev = now;
-    cache = { raw, t: Date.now() };
+    void refreshHebrewTranslations();
     writeJson(SNAP_FILE, { t: Date.now(), list });
   } catch (e) {
+    injuryPollError=Date.now();
     console.error('poll failed:', e.message);
   }
 }
@@ -190,7 +195,7 @@ app.use(express.json({ limit: '32kb' }));
 app.get('/api/injuries', (req, res) => {
   if (!cache) return res.status(503).json({ error: 'report not loaded yet' });
   res.set('Cache-Control', 'no-store');
-  res.json({...cache.raw,fetchedAt:cache.t});
+  res.json({...cache.raw,fetchedAt:cache.t,stale:Date.now()-cache.t>90000,pollFailedAt:injuryPollError});
 });
 app.get('/api/features',(_req,res)=>res.json({advancedPrefs,tradeAI:tradeEnabled}));
 app.get('/api/vapid-public-key', (req, res) => res.json({ key: vapid.publicKey }));
@@ -245,7 +250,7 @@ app.get('/icon-180.png', sendFile('icon-180.png'));
 app.get('/icon-192.png', sendFile('icon-192.png'));
 app.get('/icon-512.png', sendFile('icon-512.png'));
 
-async function pollLoop() { await poll(); setTimeout(pollLoop, POLL_MS); }
+async function pollLoop() { const start=Date.now(); await poll(); setTimeout(pollLoop, Math.max(1000,POLL_MS-(Date.now()-start))); }
 pollLoop();
 app.listen(PORT, () => console.log('Listening on port ' + PORT));
 
