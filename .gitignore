@@ -1,0 +1,6 @@
+node_modules/
+.env*
+vapid.json
+snapshot.json
+subscriptions.json
+*.log
