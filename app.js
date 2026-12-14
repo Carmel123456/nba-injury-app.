@@ -169,6 +169,23 @@ async function poll() {
       ? await sources.official(Object.keys(TEAMS)).catch(()=>null) : null;
     officialInjuryStatus={ok:!!report,rows:report?.rows.size||0,url:report?.url||null,checkedAt:Date.now()};
     sources.combine(raw,report);
+    officialInjuryStatus.added=0;
+    if(report?.rows.size){
+      // Warm the existing roster directory asynchronously; never delay injury publication.
+      if(!directory51||Date.now()-directory51.time>=3600000)void getDirectory51().catch(()=>{});
+      const norm=s=>String(s||'').normalize('NFD').toLowerCase().replace(/[^a-z]/g,'').replace(/^losangelesclippers$/,'laclippers');
+      const existing=new Set((raw.injuries||[]).flatMap(t=>(t.injuries||[]).map(i=>String(i.athlete?.id||''))));
+      const names=new Set((raw.injuries||[]).flatMap(t=>(t.injuries||[]).map(i=>norm(t.displayName)+'/'+norm(i.athlete?.displayName||i.athlete?.fullName))));
+      for(const p of directory51?.players||[]){
+        const key=norm(p.team)+'/'+norm(p.name),status=report.rows.get(key);
+        if(!status||status==='Available'||existing.has(p.id)||names.has(key))continue;
+        if(directory51.players.filter(q=>norm(q.team)+'/'+norm(q.name)===key).length!==1)continue;
+        let team=raw.injuries.find(t=>norm(t.displayName)===norm(p.team));
+        if(!team){team={id:p.teamId,displayName:p.team,injuries:[]};raw.injuries.push(team);}
+        team.injuries.push({athlete:{id:p.id,displayName:p.name,position:{abbreviation:p.position}},status,report:report.url,details:{}});
+        existing.add(p.id);names.add(key);officialInjuryStatus.added++;
+      }
+    }
     officialInjuryStatus.matched=(raw.injuries||[]).reduce((n,t)=>n+(t.injuries||[]).filter(i=>i.report).length,0);
     const list = normalize(raw);
     if (!list.length) throw new Error('empty report');
