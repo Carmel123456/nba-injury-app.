@@ -87,3 +87,15 @@ function leaders(d){
   return {categories,source:'ESPN',season:d.requestedSeason?.displayName||d.currentSeason?.displayName,partial:categories.length<5};
 }
 module.exports={validDay,official,parseReport,combine,leaders};
+
+function quiet(p,clock){
+  if(!p?.quiet)return false;
+  return p.start<p.end ? clock>=p.start&&clock<p.end : clock>=p.start||clock<p.end;
+}
+function closeGame(game){
+  const c=game.competitions?.[0],teams=c?.competitors;
+  if(c?.status?.type?.state!=='in'||!(c.status.period>=4)||teams?.length!==2)return false;
+  return teams.every(t=>t.team?.displayName&&/^\d+$/.test(t.score))&&Math.abs(teams[0].score-teams[1].score)<=5;
+}
+module.exports.quiet=quiet;
+module.exports.closeGame=closeGame;
