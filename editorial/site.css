@@ -290,3 +290,6 @@ html body .injury-player-link{color:var(--ink);text-decoration:underline;text-de
 .profileTabs button[aria-pressed=true]{border-bottom-color:var(--accent);color:var(--blue)}
 [data-profile-panel][hidden]{display:none!important}
 [data-profile-panel] .profileRow{margin-bottom:16px}
+
+.tradeVerdict{border:1px solid var(--line);border-inline-start:4px solid #b88a32;padding:14px;margin:12px 0;border-radius:8px;background:var(--surface)}
+.tradeVerdict.fail{border-inline-start-color:#d94747}.tradeVerdict.pass{border-inline-start-color:#26956b}.tradeVerdict.fail>strong{color:#d94747}.tradeVerdict.pass>strong{color:#26956b}.tradeVerdict small{display:block;color:var(--muted);margin-top:8px}.tradeCheck,.draftClub{display:flex;align-items:center;gap:8px}.tradeCheck{margin-top:10px}.tradeCheck img,.draftClub img{width:30px;height:30px;object-fit:contain;flex:none}.draftClub{min-width:120px}
