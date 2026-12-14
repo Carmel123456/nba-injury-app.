@@ -180,7 +180,11 @@ html body #center-dialog .menuList :is(button,a){display:flex;align-items:center
 [dir=ltr] #front .lead{direction:ltr}
 @media(max-width:990px){[dir=ltr] .brand{border-right:none!important}}
 /* Roster, salary and schedule controls */
-#front .photo .leadPhoto{object-position:50% 39%}
+#front .photo .leadPhoto{object-position:50% 10%}
+#front .photo .leadPhoto:is([src$="/tatum.jpg"],[src$="/porter.jpg"],[src$="/fox.jpg"]){object-fit:contain;object-position:center;background:#0b1016}
+#front .photo .leadPhoto[src$="/court.jpg"]{object-position:center}
+#front .dots button:focus:not(:focus-visible){outline:none!important}
+#front .dots button:focus-visible{outline:2px solid #639efb!important;outline-offset:-3px;border-radius:50%}
 #front .photo .leadPhoto[src*="ld1920"]{object-position:69% 38%}
 #center-dialog #center-close,#injury-dialog-close{background:transparent!important;border:none!important;font-size:26px;line-height:1;min-width:44px;color:var(--muted)}
 .skeleton{display:grid;gap:10px;color:var(--muted);padding:12px 0}
