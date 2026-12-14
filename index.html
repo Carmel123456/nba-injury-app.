@@ -2860,7 +2860,7 @@ function tradeView(){
       else{tradeSlots.splice(0,3,...new Set(trade51.map(x=>canonicalTeam(x.team))));while(tradeSlots.length<2)tradeSlots.push('');break;}
     }
   }
-  cc.innerHTML='<p>'+bi('סימולציה בלבד. בחרו שתיים או שלוש קבוצות והקצו יעד לכל שחקן.','Simulation only. Choose two or three teams and a destination for each player.')+'</p><div class="archive"><button class="btn" id="third"></button><button class="btn" id="resetDeal">'+bi('איפוס','Reset')+'</button></div><div id="dealTeams"></div><div id="tradeVerdict" role="status"></div><div id="dealNotice" role="status"></div><div id="trade51"></div><p class="muted">'+bi('אין אימות בעלות על בחירות דראפט ולכן הן אינן מוצעות. פער שכר אינו אישור חוקיות לפי ה־CBA.','Pick ownership unavailable. Salary differences do not establish CBA legality.')+'</p>';
+  cc.innerHTML='<p>'+bi('סימולציה בלבד. בחרו שתיים או שלוש קבוצות והקצו יעד לכל שחקן.','Simulation only. Choose two or three teams and a destination for each player.')+'</p><div class="archive"><button class="btn" id="third"></button><button class="btn" id="resetDeal">'+bi('איפוס','Reset')+'</button></div><div id="tradeVerdict" role="status" aria-live="polite"></div><div id="dealTeams"></div><div id="dealNotice" role="status"></div><div id="trade51"></div><p class="muted">'+bi('אין אימות בעלות על בחירות דראפט ולכן הן אינן מוצעות. פער שכר אינו אישור חוקיות לפי ה־CBA.','Pick ownership unavailable. Salary differences do not establish CBA legality.')+'</p>';
   $('resetDeal').onclick=()=>{tradeSlots.splice(0,3,'','');trade51=[];destinations.clear();draw();};
   $('third').onclick=()=>{if(tradeSlots.length===3){removeTeam(tradeSlots.pop());}else tradeSlots.push('');draw();};
   function removeTeam(team){
