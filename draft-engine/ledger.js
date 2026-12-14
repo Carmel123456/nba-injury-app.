@@ -48,3 +48,23 @@ function assessTransfers(rows,transfers){
  return {status:errors.length?'rejected':'review_required',errors:[...new Set(errors)],review:[...new Set(review)],fullCbaValidated:false};
 }
 module.exports={validateAsset,inventory,assessTransfers};
+
+// Evaluate structured clauses only. Never infer rights from free-form text.
+function resolveRight(asset,positions){
+ const review={status:'review_required'};
+ if(!validateAsset(asset))return review;
+ const keys=underlying(asset);
+ if(asset.kind==='pick')return {status:'specified',key:keys[0]};
+ const slot=k=>Number.isInteger(positions[k])&&positions[k]>=1&&positions[k]<=30?positions[k]:null;
+ if(asset.kind==='conditional'){
+  const {protectTop,primary,rollover}=asset.terms;
+  if(keys.length!==2||!keys.includes(primary)||!keys.includes(rollover)||primary===rollover||
+    !Number.isInteger(protectTop)||protectTop<1||protectTop>30||!slot(primary))return review;
+  return {status:'scenario',key:slot(primary)<=protectTop?rollover:primary};
+ }
+ const {priority}=asset.terms;
+ if(!Number.isInteger(priority)||priority<1||priority>keys.length||
+  keys.some(k=>!slot(k))||new Set(keys.map(slot)).size!==keys.length)return review;
+ return {status:'scenario',key:[...keys].sort((a,b)=>slot(a)-slot(b))[priority-1]};
+}
+module.exports.resolveRight=resolveRight;

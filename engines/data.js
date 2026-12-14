@@ -21,3 +21,42 @@ function sourceCache({max=128,ttl=30000,stale=300000,clock=Date.now}={}){
  }};
 }
 module.exports={observation,sourceCache};
+
+// Only idempotent reads may enter this adapter. Never retry a rejected credential.
+function reader({entries=new Map(),limit=500,parallel=12,clock=Date.now,
+ sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+ const pending=new Map();
+ const health={hits:0,joined:0,retries:0,failures:0,reads:0};
+ async function read(key,url,ttl){
+  const old=entries.get(key);
+  if(old&&clock()-old.time<ttl){health.hits++;return old.data;}
+  if(pending.has(key)){health.joined++;return pending.get(key);}
+  if(pending.size>=parallel)throw Error('Read limit');
+  const task=(async()=>{
+   const signal=AbortSignal.timeout(15000);
+   for(let i=0;i<2;i++){
+    health.reads++;
+    const response=await fetch(url,{signal});
+    if(i===0&&[502,503,504].includes(response.status)&&!response.headers.has('retry-after')){
+     health.retries++;await response.body?.cancel();await sleep(250);continue;
+    }
+    if(!response.ok)throw Error('Source HTTP '+response.status);
+    const data=await response.json();
+    if(data==null)throw Error('Missing source value');
+    entries.delete(key);
+    entries.set(key,{data,time:clock()});
+    while(entries.size>limit)entries.delete(entries.keys().next().value);
+    return data;
+   }
+  })();
+  pending.set(key,task);
+  try{return await task;}catch(e){health.failures++;throw e;}finally{pending.delete(key);}
+ }
+ return {read,metrics:()=>({...health,pending:pending.size,entries:entries.size})};
+}
+function identity(provider,type,id){
+ if(![provider,type,id].every(x=>typeof x==='string'&&/^[\w.-]{1,128}$/.test(x)))throw Error('Invalid identity');
+ return [provider,type,id].join(':');
+}
+module.exports.reader=reader;
+module.exports.identity=identity;

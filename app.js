@@ -979,23 +979,8 @@ app.get('/api/games', async (req,res) => {
 
 /* ---------- Game center and extended player statistics ---------- */
 const centerCache = new Map();
-const centerPending = new Map();
-async function centerFetch(key, url, ttl) {
-  const old = centerCache.get(key);
-  if (old && Date.now()-old.time < ttl) return old.data;
-  if (centerPending.has(key)) return centerPending.get(key);
-  if (centerPending.size >= 12) throw new Error('Too many requests');
-  const task = (async()=>{
-    const r = await fetch(url,{signal:AbortSignal.timeout(15000)});
-    if (!r.ok) throw new Error('ESPN HTTP '+r.status);
-    const data = await r.json();
-    if (centerCache.size >= 500) centerCache.delete(centerCache.keys().next().value);
-    centerCache.set(key,{time:Date.now(),data});
-    return data;
-  })();
-  centerPending.set(key,task);
-  try{return await task;}finally{centerPending.delete(key);}
-}
+const centerReader=require('./engines/data').reader({entries:centerCache});
+const centerFetch=centerReader.read;
 function statNumber(v){return v == null || String(v).trim()==='' || !Number.isFinite(Number(v)) ? null : Number(v);}
 function shotPair(v){const m=String(v??'').match(/^(\d+(?:\.\d+)?)\s*[-/]\s*(\d+(?:\.\d+)?)$/);return m?m.slice(1).map(Number):[null,null];}
 function ratio(a,b,scale=100){return a!=null&&b!=null&&b>0?Math.round(a/b*scale*100)/100:null;}
