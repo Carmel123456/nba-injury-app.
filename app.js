@@ -4,6 +4,7 @@ const webpush = require('web-push');
 const fs = require('fs');
 const path = require('path');
 
+const sources = require('./sources');
 const PORT = process.env.PORT || 3000;
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries';
 const POLL_MS = 60 * 1000;
@@ -155,6 +156,9 @@ async function poll() {
     const r = await fetch(ESPN, { headers: { 'user-agent': 'nba-injury-app' }, signal: AbortSignal.timeout(20000) });
     if (!r.ok) throw new Error('http ' + r.status);
     const raw = await r.json();
+    const report = process.env.NBA_REPORT_ALLOWED==='1'
+      ? await sources.official(Object.keys(TEAMS)).catch(()=>null) : null;
+    sources.combine(raw,report);
     const list = normalize(raw);
     if (!list.length) throw new Error('empty report');
     const now = new Map(list.map((p) => [keyOf(p), p]));
@@ -179,7 +183,7 @@ app.use(express.json({ limit: '32kb' }));
 app.get('/api/injuries', (req, res) => {
   if (!cache) return res.status(503).json({ error: 'report not loaded yet' });
   res.set('Cache-Control', 'no-store');
-  res.json(cache.raw);
+  res.json({...cache.raw,fetchedAt:cache.t});
 });
 app.get('/api/vapid-public-key', (req, res) => res.json({ key: vapid.publicKey }));
 function preferenceRow(p) {
@@ -329,6 +333,7 @@ const scoreboardDailyPending = new Map();
 async function fetchScoreboardDay(day) {
   const old = scoreboardDailyCache.get(day);
   if (old && Date.now() - old.time < 30000) return old.events;
+  if (scoreboardDailyPending.size>=12 && !scoreboardDailyPending.has(day)) throw Error('Schedule busy');
   if (scoreboardDailyPending.has(day)) return scoreboardDailyPending.get(day);
   const task = (async () => {
     const r = await fetch(SCOREBOARD_URL + '?dates=' + day, {
@@ -337,6 +342,7 @@ async function fetchScoreboardDay(day) {
     if (!r.ok) throw new Error('Scoreboard HTTP ' + r.status + ' date ' + day);
     const data = await r.json();
     if (!Array.isArray(data.events)) throw new Error('Invalid scoreboard');
+    if(scoreboardDailyCache.size>=24)scoreboardDailyCache.delete(scoreboardDailyCache.keys().next().value);
     scoreboardDailyCache.set(day, {time: Date.now(), events: data.events});
     for (const [key, value] of scoreboardDailyCache) {
       if (Date.now() - value.time > 86400000) scoreboardDailyCache.delete(key);
@@ -879,7 +885,7 @@ function israelDay(value) {
 }
 async function loadSchedule(day) {
   const old = scheduleCache.get(day);
-  if (old && Date.now() - old.time < 30000) return old.games;
+  if (old && Date.now() - old.time < (day<scheduleDay(-1)?3600000:30000)) return old.games;
   if (schedulePending.has(day)) return schedulePending.get(day);
   const task = (async () => {
     const base = new Date(day + 'T00:00:00Z');
@@ -900,11 +906,11 @@ async function loadSchedule(day) {
 }
 app.get('/api/games', async (req,res) => {
   const day = req.query.date === undefined ? scheduleDay(0) : req.query.date;
-  if (typeof day !== 'string' || !Array.from({length:7},(_,i)=>scheduleDay(i)).includes(day)) return res.status(400).json({error:'Choose a date within the next seven days'});
+  if (!sources.validDay(day,scheduleDay(0))) return res.status(400).json({error:'Date outside season window'});
   try {
     const games = await loadSchedule(day);
     res.set('Cache-Control','no-store');
-    res.json({date:day,timezone:'Asia/Jerusalem',games});
+    res.json({date:day,source:'ESPN',updatedAt:scheduleCache.get(day)?.time,timezone:'Asia/Jerusalem',games});
   } catch(e) {console.error('Schedule:',e.message);res.status(503).json({error:'Schedule unavailable'});}
 });
 
@@ -962,7 +968,7 @@ app.get('/api/player-profile/:id',async(req,res)=>{
 
 /* Arena 2: league and team data */
 const arenaBase='https://site.api.espn.com/apis/site/v2/sports/basketball/nba/';
-app.get('/api/arena/standings',async(req,res)=>{try{res.json(await centerFetch('arena:standings','https://site.api.espn.com/apis/v2/sports/basketball/nba/standings',300000));}catch(e){res.status(503).json({error:'Standings unavailable'});}});
+app.get('/api/arena/standings',async(req,res)=>{try{const standings=await centerFetch('arena:standings','https://site.api.espn.com/apis/v2/sports/basketball/nba/standings',300000);res.json({...standings,updatedAt:centerCache.get('arena:standings')?.time});}catch(e){res.status(503).json({error:'Standings unavailable'});}});
 app.get('/api/arena/teams',async(req,res)=>{try{res.json(await centerFetch('arena:teams',arenaBase+'teams?limit=40',3600000));}catch(e){res.status(503).json({error:'Teams unavailable'});}});
 app.get('/api/arena/team/:id',async(req,res)=>{const id=req.params.id;if(!/^\d{1,3}$/.test(id))return res.sendStatus(400);const paths=['teams/'+id,'teams/'+id+'/roster','teams/'+id+'/schedule','teams/'+id+'/statistics'];const out=await Promise.allSettled(paths.map((p,i)=>centerFetch('arena:'+p,arenaBase+p,i===1?3600000:300000)));res.json(Object.fromEntries(['team','roster','schedule','statistics'].map((k,i)=>[k,out[i].status==='fulfilled'?out[i].value:null])));});
 
@@ -1004,13 +1010,19 @@ let leaders52=null, leadersTask60=null;
 const leaderKeys60=[['נקודות','PTS'],['ריבאונדים','REB'],['אסיסטים','AST'],['חטיפות','STL'],['חסימות','BLK']];
 async function leaders60(){
  const now=new Date(),year=now.getUTCFullYear()-(now.getUTCMonth()<9?1:0),season=year+'-'+String(year+1).slice(-2);
- const q=new URLSearchParams({LeagueID:'00',PerMode:'PerGame',Scope:'S',Season:season,SeasonType:'Regular Season',StatCategory:'PTS',ActiveFlag:''});
+ const q=new URLSearchParams({LeagueID:'00',PerMode:'PerGame',Scope:'S',Season:season,SeasonType:'Regular Season',StatCategory:'PTS'});
  const d=await json52('https://stats.nba.com/stats/leagueleaders?'+q,{headers:{'User-Agent':'Mozilla/5.0','Referer':'https://www.nba.com/','Origin':'https://www.nba.com','Accept':'application/json'}});
  const r=d.resultSet||d.resultSets?.[0];if(!Array.isArray(r?.rowSet)||!Array.isArray(r?.headers))throw Error('Invalid leaders');
  const idx=k=>r.headers.indexOf(k);const categories=leaderKeys60.filter(([n,k])=>idx(k)>=0).map(([name,key])=>({name,players:r.rowSet.map(x=>({id:'',name:x[idx('PLAYER')],team:x[idx('TEAM')],value:x[idx(key)]})).filter(x=>x.name&&Number.isFinite(x.value)).sort((a,b)=>b.value-a.value).slice(0,50)})).filter(c=>c.players.length);
- if(!categories.length)throw Error('No categories');return {categories,source:'NBA Stats',partial:categories.length<5,season};
+ if(!categories.length)throw Error('No categories');return {categories,source:'NBA.com',partial:categories.length<5,season};
 }
-app.get('/api/arena/leaders',async(req,res)=>{if(leaders52&&Date.now()-leaders52.time<600000)return res.json(leaders52.data);try{if(!leadersTask60)leadersTask60=leaders60().then(data=>{leaders52={time:Date.now(),data};return data;}).finally(()=>{leadersTask60=null;});res.json(await leadersTask60);}catch(e){if(leaders52)return res.json({...leaders52.data,stale:true});res.status(503).json({error:'Leaders unavailable'});}});
+async function leagueLeaders(){
+  if(process.env.NBA_STATS_ALLOWED==='1'){
+    try{return await leaders60();}catch{}
+  }
+  return sources.leaders(await json52('https://site.api.espn.com/apis/site/v3/sports/basketball/nba/leaders'));
+}
+app.get('/api/arena/leaders',async(req,res)=>{if(leaders52&&Date.now()-leaders52.time<600000)return res.json(leaders52.data);try{if(!leadersTask60)leadersTask60=leagueLeaders().then(data=>{data.updatedAt=Date.now();leaders52={time:Date.now(),data};return data;}).finally(()=>{leadersTask60=null;});res.json(await leadersTask60);}catch(e){if(leaders52)return res.json({...leaders52.data,stale:true});res.status(503).json({error:'Leaders unavailable'});}});
 
 /* 5.4: normalize ESPN clips, including nested video objects */
 function video54(v, parent={}) {
@@ -1040,7 +1052,7 @@ async function refreshYT55(){
  const data=await yt55('videos',{part:'snippet,status,contentDetails',id:ids.join(',')});
  const rows=(data.items||[]).filter(v=>{const r=v.contentDetails?.regionRestriction||{};return v.status?.embeddable===true&&v.status?.privacyStatus==='public'&&v.snippet?.liveBroadcastContent==='none'&&(!r.allowed||r.allowed.includes('IL'))&&!r.blocked?.includes('IL')&&v.contentDetails?.contentRating?.ytRating!=='ytAgeRestricted'&&/highlight|full game|top \d+|best plays|recap/i.test(v.snippet?.title||'');}).map(v=>({id:v.id,title:v.snippet.title,source:'NBA / YouTube',provider:'youtube',published:v.snippet.publishedAt,image:v.snippet.thumbnails?.high?.url||v.snippet.thumbnails?.medium?.url,duration:v.contentDetails.duration,titleHe:yt55Titles.get(v.id)||null}));
  if(!rows.length)throw Error('No eligible videos');
- yt55Cache={videos:rows,source:'NBA / YouTube'};
+ yt55Cache={videos:rows,updatedAt:Date.now(),source:'NBA / YouTube'};
  // Translate only a few new titles per cycle, using existing persistent cache.
  for(const v of rows.filter(v=>!v.titleHe).slice(0,5)){try{const t=await translateHebrew(v.title);if(t&&/[א-ת]/.test(t)){v.titleHe=t;yt55Titles.set(v.id,t);}}catch{}}
  return yt55Cache;
@@ -1050,59 +1062,35 @@ setTimeout(()=>refreshYT55().catch(e=>console.error('YouTube55:',e.message)),300
 setInterval(()=>refreshYT55().catch(e=>console.error('YouTube55:',e.message)),300000);
 app.get('/api/arena/highlights',async(req,res)=>{try{if(!yt55Cache)await refreshYT55();if(!yt55Cache)return res.status(503).json({error:'Highlights unavailable'});res.json(yt55Cache);}catch(e){console.error('YouTube55:',e.message);if(yt55Cache)return res.json(yt55Cache);res.status(503).json({error:'Highlights unavailable'});}});
 
+const seasonEnd = () => {
+  const now=new Date();
+  return now.getUTCFullYear()+Number(now.getUTCMonth()>=9);
+};
+app.get('/api/arena/draft/:year',async(req,res)=>{
+  const y=Number(req.params.year);
+  if(!Number.isInteger(y)||y<2000||y>seasonEnd())return res.sendStatus(400);
+  try{
+    const key='draft:'+y;
+    const d=await centerFetch(key,'https://site.web.api.espn.com/apis/site/v2/sports/basketball/nba/draft?season='+y,1800000);
+    if(Number(d.year)!==y||!Array.isArray(d.picks))throw Error();
+    const teams=new Map(d.teams.map(t=>[String(t.id),t.displayName]));
+    const picks=d.picks.filter(p=>p.overall&&p.athlete?.displayName).map(p=>({
+      pick:p.overall,round:p.round,team:teams.get(String(p.teamId)),name:p.athlete.displayName,
+      traded:!!p.traded
+    }));
+    res.json({year:y,picks,source:'ESPN',updatedAt:centerCache.get(key)?.time});
+  }catch{res.status(503).json({error:'Draft unavailable'});}
+});
 
-// Append to app.js; diagnostic only, Node 18+. No credentials or data persistence.
-(() => {
- const sources = [
- ['NBA scoreboard','https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json','json', d=>Array.isArray(d.scoreboard?.games)],
- ['NBA schedule','https://cdn.nba.com/static/json/staticData/scheduleLeagueV2_1.json','json',d=>Array.isArray(d.leagueSchedule?.gameDates)],
- ['NBA standings','https://stats.nba.com/stats/leaguestandingsv3?LeagueID=00&Season=2026-27&SeasonType=Regular+Season','json',d=>Array.isArray(d.resultSets)&&d.resultSets.some(s=>s.rowSet?.length>=30)],
- ['NBA leaders','https://stats.nba.com/stats/leagueleaders?LeagueID=00&Season=2026-27&SeasonType=Regular+Season&PerMode=PerGame&StatCategory=PTS&Scope=S','json',d=>!!(d.resultSet?.rowSet?.length||d.resultSets?.[0]?.rowSet?.length)],
- ['NBA injury report','https://www.nba.com/players/injury-report','html',d=>/injury report/i.test(d)&&/\.pdf/i.test(d)]
- ];
- let cache, pending, expires=0;
- async function probe([source,url,type,validate]) {
-  const start=Date.now();
-  try {
-   const r=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(12000),headers:{Accept:type==='json'?'application/json':'text/html'}});
-   const result={source,http:r.status,contentType:r.headers.get('content-type'),valid:false};
-   if(!r.ok){await r.body?.cancel();return {...result,ms:Date.now()-start};}
-   const reader=r.body.getReader();const chunks=[];let size=0;
-   try {while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>12*1024*1024)throw Error('response_too_large');chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
-   const body=Buffer.concat(chunks).toString('utf8');
-   try{result.valid=Boolean(validate(type==='json'?JSON.parse(body):body));}catch{result.valid=false;}
-   return {...result,bytes:size,ms:Date.now()-start};
-  }catch(e){return {source,valid:false,error:e.cause?.code||e.name,ms:Date.now()-start};}
- }
- app.get('/api/nba-source-check',async(_req,res)=>{
-  res.set('Cache-Control','no-store');
-  if(cache&&Date.now()<expires)return res.json(cache);
-  if(!pending)pending=Promise.all(sources.map(probe)).then(results=>{cache={checkedAt:new Date().toISOString(),results};expires=Date.now()+600000;return cache;}).finally(()=>{pending=null;});
-  return res.json(await pending);
- });
-})();
-// Temporary diagnostic: append to app.js. Node 18+.
-(() => {
-  const sources = {
-    JJNBA: 'https://jjnba.com/',
-    HoopsHype: 'https://www.hoopshype.com/salaries/players/',
-    ESPN: 'https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba/athletes/3975/contracts'
-  };
-  let cached, pending, expires = 0;
-  async function probe(name, url) {
-    const started = Date.now();
-    try {
-      const r = await fetch(url, {redirect:'manual', signal:AbortSignal.timeout(8000), headers:{Accept:'application/json,text/html;q=0.9'}});
-      const reader = r.body?.getReader(); let sample = '', bytes = 0;
-      if (reader) { try { while(bytes < 65536) { const {done,value}=await reader.read(); if(done)break; bytes+=value.length; sample+=Buffer.from(value).toString('utf8'); } } finally { await reader.cancel().catch(()=>{}); } }
-      let keys=null; try {keys=Object.keys(JSON.parse(sample)).slice(0,25);}catch{}
-      return {source:name,http:r.status,contentType:r.headers.get('content-type'),bytesSampled:bytes,jsonKeys:keys,hasSalaryTerms:/salary|salaries|contract|cap hit/i.test(sample),redirect:r.status>=300&&r.status<400,ms:Date.now()-started};
-    } catch(e) {return {source:name,error:e.cause?.code||e.name,ms:Date.now()-started};}
-  }
-  app.get('/api/contract-source-check', async (_req,res) => {
-    res.set('Cache-Control','no-store');
-    if(Date.now()<expires && cached)return res.json(cached);
-    if(!pending)pending=Promise.all(Object.entries(sources).map(([n,u])=>probe(n,u))).then(results=>{cached={checkedAt:new Date().toISOString(),results};expires=Date.now()+600000;return cached;}).finally(()=>{pending=null;});
-    res.json(await pending);
-  });
-})();
+app.get('/api/arena/contract/:id/:year',async(req,res)=>{
+  const {id,year}=req.params;
+  if(!/^\d{1,10}$/.test(id)||!/^\d{4}$/.test(year)||year<seasonEnd()-5||year>seasonEnd()+5)return res.sendStatus(400);
+  try{
+    const key='contract:'+id+':'+year;
+    const path='/athletes/'+id+'/contracts/'+year;
+    const d=await centerFetch(key,'https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba'+path,3600000);
+    const team=d.team?.$ref?.split('?')[0].match(/\/seasons\/(\d{4})\/teams\/(\d+)$/);
+    if(!team||team[1]!==year||!d.$ref?.split('?')[0].endsWith(path)||!Number.isSafeInteger(d.salary)||d.salary<=0)throw Error();
+    res.json({id,year,teamId:team[2],salary:d.salary,source:'ESPN',updatedAt:centerCache.get(key)?.time});
+  }catch{res.status(503).json({error:'Contract unavailable'});}
+});

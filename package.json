@@ -2,14 +2,18 @@
   "name": "nba-injury-app",
   "version": "1.0.0",
   "description": "NBA injury report with push notifications",
-  "main": "server.js",
+  "main": "app.js",
   "scripts": {
-    "start": "node server.js",
-    "keys": "npx web-push generate-vapid-keys"
+    "start": "node app.js",
+    "keys": "npx web-push generate-vapid-keys",
+    "test": "node --test"
   },
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "dependencies": {
     "express": "^4.19.2",
+    "pdf-parse": "^2.4.5",
     "web-push": "^3.6.7"
   }
 }
