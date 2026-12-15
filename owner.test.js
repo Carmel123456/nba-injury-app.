@@ -28,7 +28,7 @@ test('schedule coalesces concurrent loads, limits fanout and flags gaps',async t
     count++;
     await new Promise(resolve=>setImmediate(resolve));
     active--;
-    return {ok:id!==4,json:async()=>({team:{id},requestedSeason:{year:2027,type:2},events:[event]})};
+    return Response.json({team:{id},requestedSeason:{year:2027,type:2},events:[event]},{status:id===4?503:200});
   });
   const [a,b]=await Promise.all([season(2027,2,''),season(2027,2,'')]);
   assert.equal(a,b);

@@ -23,9 +23,10 @@ function sourceCache({max=128,ttl=30000,stale=300000,clock=Date.now}={}){
 module.exports={observation,sourceCache};
 
 // Only idempotent reads may enter this adapter. Never retry a rejected credential.
-function reader({entries=new Map(),limit=500,parallel=12,clock=Date.now,
+function reader({entries=new Map(),limit=500,byteBudget=32000000,parallel=12,clock=Date.now,
  sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
  const pending=new Map();
+ if(!Number.isSafeInteger(byteBudget)||byteBudget<1||!Number.isSafeInteger(limit)||limit<1)throw Error('Invalid read cache budget');
  const health={hits:0,joined:0,retries:0,failures:0,reads:0};
  async function read(key,url,ttl){
   const old=entries.get(key);
@@ -41,11 +42,18 @@ function reader({entries=new Map(),limit=500,parallel=12,clock=Date.now,
      health.retries++;await response.body?.cancel();await sleep(250);continue;
     }
     if(!response.ok){await response.body?.cancel();throw Error('Source HTTP '+response.status);}
-    const data=await response.json();
+    const bytes=await boundedBody(response,8000000);
+    const data=JSON.parse(bytes);
     if(data==null)throw Error('Missing source value');
     entries.delete(key);
-    entries.set(key,{data,time:clock()});
-    while(entries.size>limit)entries.delete(entries.keys().next().value);
+    entries.set(key,{data,time:clock(),size:bytes.length});
+    let used=0;
+    for(const entry of entries.values())used+=entry.size||0;
+    while(entries.size>limit||used>byteBudget){
+     const oldest=entries.keys().next().value;
+     used-=entries.get(oldest).size||0;
+     entries.delete(oldest);
+    }
     return data;
    }
   })();
@@ -60,3 +68,20 @@ function identity(provider,type,id){
 }
 module.exports.reader=reader;
 module.exports.identity=identity;
+
+// Enforce the decoded size too, even when the upstream response is compressed.
+async function boundedBody(response,limit){
+ if(Number(response.headers.get('content-length'))>limit){
+  await response.body?.cancel();
+  throw Error('Source response too large');
+ }
+ const chunks=[];
+ let size=0;
+ for await(const chunk of response.body||[]){
+  size+=chunk.byteLength;
+  if(size>limit)throw Error('Source response too large');
+  chunks.push(chunk);
+ }
+ return Buffer.concat(chunks,size);
+}
+module.exports.boundedBody=boundedBody;

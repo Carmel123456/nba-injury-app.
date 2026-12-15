@@ -52,7 +52,7 @@ async function download(){
   const html=key==='restrictions';
   const r=await fetch(base+(html?'cba/trade-restrictions/':'data/'+key+'.json'),{redirect:'error',signal:AbortSignal.timeout(10000)});
   if(!r.ok||!html&&!r.headers.get('link')?.includes('<'+license+'>; rel="license"'))throw Error('Missing data or license '+key);
-  const raw=await r.text();
+  const raw=(await require('./data').boundedBody(r,2000000)).toString();
   if(raw.length>2000000)throw Error('Oversize');
   d.hashes[key]=createHash('sha256').update(raw).digest('hex');
   d[key]=html?restrictions(raw):JSON.parse(raw);

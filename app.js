@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const sources = require('./sources');
+const {boundedBody}=require('./engines/data');
 const PORT = process.env.PORT || 3000;
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries';
 const POLL_MS = 30 * 1000;
@@ -36,26 +37,36 @@ function writeJson(file, obj) {
 
 /* ---------- VAPID keys ---------- */
 let vapid = { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY };
-if (!vapid.publicKey || !vapid.privateKey) {
-  vapid = readJson(VAPID_FILE, null);
-  if (!vapid) {
-    vapid = webpush.generateVAPIDKeys();
-    writeJson(VAPID_FILE, vapid);
-    console.log('Generated new VAPID keys. On hosts with a temporary disk, set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY instead.');
+let pushReady=false;
+try {
+  // A partial configuration must never rotate subscribers to an unrelated key.
+  if(!vapid.publicKey&&!vapid.privateKey){
+    vapid=readJson(VAPID_FILE,null);
+    if(!vapid){
+      if(process.env.RENDER==='true'||fs.existsSync(VAPID_FILE))throw Error();
+      vapid=webpush.generateVAPIDKeys();
+      writeJson(VAPID_FILE,vapid);
+    }
   }
+  const curve=require('node:crypto').createECDH('prime256v1');
+  curve.setPrivateKey(Buffer.from(vapid.privateKey,'base64url'));
+  if(curve.getPublicKey('base64url')!==vapid.publicKey)throw Error();
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT||'mailto:admin@example.com',vapid.publicKey,vapid.privateKey);
+  pushReady=true;
+} catch {
+  console.error('Push unavailable. Check the existing VAPID pair and subject.');
 }
-webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@example.com', vapid.publicKey, vapid.privateKey);
 
 const dbUrl = process.env.SUPABASE_URL;
 const dbKey = process.env.SUPABASE_SECRET_KEY;
 async function db(query = '', method = 'GET', body, prefer) {
   if (!dbUrl || !dbKey) throw new Error('Supabase configuration missing');
   const r = await fetch(dbUrl.replace(/\/$/, '') + '/rest/v1/push_subscriptions' + query, {
-    method, headers: { apikey: dbKey, 'Content-Type': 'application/json', ...(prefer ? { Prefer: prefer } : {}) },
+    method, redirect:'error', headers: { apikey: dbKey, 'Content-Type': 'application/json', ...(prefer ? { Prefer: prefer } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(15000)
   });
   if (!r.ok) throw new Error('Supabase HTTP ' + r.status);
-  const text = await r.text();
+  const text = (await boundedBody(r,4000000)).toString();
   return text ? JSON.parse(text) : null;
 }
 const endpointQuery = ep => '?endpoint=eq.' + encodeURIComponent(ep);
@@ -89,7 +100,7 @@ function normalize(j) {
     for (const i of t.injuries || []) {
       const a = i.athlete || {};
       out.push({
-        id: String(a.id || (a.links || []).find(l => /\/id\/\d+/.test(l.href || ''))?.href.match(/\/id\/(\d+)/)?.[1] || i.id || a.displayName),
+        id: String(a.id || (a.links || []).find(l => /\/id\/\d+/.test(l.href || ''))?.href.match(/\/id\/(\d+)/)?.[1] || i.id || a.displayName || a.fullName),
         team: t.displayName || '',
         name: a.displayName || a.fullName || '—',
         detail: [i.details?.type, i.details?.location].filter(Boolean).join(' · '),
@@ -122,13 +133,13 @@ function eventText(e) {
 const advancedPrefs=process.env.ARENA_PREFERENCES==='1';
 const israelClock=()=>new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',hour:'2-digit',minute:'2-digit'}).format(new Date());
 async function notifyAll(ev,bulletin=null) {
-  if(!dbUrl||!dbKey||process.env.DISABLE_PUSH==='1')return;
+  if(!pushReady||!dbUrl||!dbKey||process.env.DISABLE_PUSH==='1')return;
   let after = '';
   while (true) {
     const subs = await db('?enabled=eq.true&order=endpoint&limit=100' + (after ? '&endpoint=gt.' + encodeURIComponent(after) : ''));
-    if (!subs.length) break;
+    if (!Array.isArray(subs)||!subs.length) break;
     for (const s of subs) {
-      if (!validSubscription(s)) continue;
+      if (!validSubscription(s)||![s.event_types,s.favorite_teams,s.favorite_players].every(v=>v==null||Array.isArray(v))) continue;
       const selected = ev.filter(e => (s.event_types || []).includes(e.t) &&
         (s.notification_mode === 'all' || (s.notification_mode === 'favorites' &&
           ((s.favorite_teams || []).includes(e.p.team) || (s.favorite_players || []).includes(e.p.id)))));
@@ -148,14 +159,16 @@ async function notifyAll(ev,bulletin=null) {
       }
     }
     if (subs.length < 100) break;
-    after = subs[subs.length - 1].endpoint;
+    const last=subs.at(-1)?.endpoint;
+    if(!last||after===last)break;
+    after=last;
   }
 }
 
 let cache = null;
 let prev = null;
 const snap = readJson(SNAP_FILE, null);
-if (snap && Array.isArray(snap.list)) prev = new Map(snap.list.map((p) => [keyOf(p), p]));
+if (snap && Array.isArray(snap.list)&&snap.list.every(p=>p?.team&&p.id&&p.status)) prev = new Map(snap.list.map((p) => [keyOf(p), p]));
 
 const missingOnce = new Set();
 const licensedResults=process.env.ARENA_RESULTS_ALLOWED==='1';
@@ -166,7 +179,16 @@ async function poll() {
   try {
     const r = await fetch(ESPN, { cache:'no-store', headers: { 'user-agent': 'nba-injury-app', 'cache-control':'no-cache' }, signal: AbortSignal.timeout(20000) });
     if (!r.ok) throw new Error('http ' + r.status);
-    const raw = await r.json();
+    const raw = JSON.parse(await boundedBody(r,5000000));
+    // Reject partial/malformed rows before replacing the last good cache or diffing.
+    if(!Array.isArray(raw?.injuries)||raw.injuries.some(team=>
+      typeof team?.displayName!=='string'||!team.displayName.trim()||!Array.isArray(team.injuries)||
+      team.injuries.some(row=>{
+        const a=row?.athlete;
+        return typeof (row?.status||row?.type?.description)!=='string'||!(row.status||row.type.description).trim()||
+          typeof (a?.displayName||a?.fullName)!=='string'||
+          (a.links!=null&&(!Array.isArray(a.links)||a.links.some(l=>!l||typeof l.href!=='string')));
+      })))throw Error('Incomplete injury source');
     const report = process.env.NBA_REPORT_ALLOWED==='1'
       ? await sources.official(Object.keys(TEAMS)).catch(()=>null) : null;
     officialInjuryStatus={ok:!!report,rows:report?.rows.size||0,url:report?.url||null,checkedAt:Date.now()};
@@ -193,8 +215,8 @@ async function poll() {
     if (!list.length) throw new Error('empty report');
     const now = new Map(list.map((p) => [keyOf(p), p]));
     const fetchedAt=Date.now();
-    cache={raw,t:fetchedAt};
     if(licensedResults)injuryTimeline.observe(raw,fetchedAt);
+    cache={raw,t:fetchedAt};
     injuryPollError=null;
     if (prev) {
       for (const k of now.keys()) missingOnce.delete(k);
@@ -204,7 +226,7 @@ async function poll() {
     }
     prev = now;
     void refreshHebrewTranslations();
-    writeJson(SNAP_FILE, { t: Date.now(), list });
+    writeJson(SNAP_FILE, { t:fetchedAt,list:[...now.values()] });
   } catch (e) {
     injuryPollError=Date.now();
     console.error('poll failed:', e.message);
@@ -213,6 +235,10 @@ async function poll() {
 
 /* ---------- web ---------- */
 const app = express();
+// Express 4 does not forward rejected promises to error middleware.
+function getRoute(path,handler){
+  app.get(path,(req,res,next)=>Promise.resolve(handler(req,res,next)).catch(next));
+}
 const demo=process.env.ARENA_DEMO==='1';
 if(demo){
  const page=fs.readFileSync(path.join(__dirname,'index.html'),'utf8').replace('<html lang=', '<html data-demo="1" lang=');
@@ -226,14 +252,28 @@ if(demo){
 }
 app.use(express.json({ limit: '32kb' }));
 
+// Cache only public feed representations, never subscription or database responses.
+function publicFeed(){
+ let last,encoded;
+ return (req,res,data)=>{
+  const body=JSON.stringify(data);
+  res.vary('Accept-Encoding').type('application/json').set('Cache-Control','private, no-cache');
+  if(req.acceptsEncodings('gzip','identity')!=='gzip')return res.send(body);
+  if(last!==body){
+   encoded=require('node:zlib').gzipSync(body,{level:3});
+   last=body;
+  }
+  res.set('Content-Encoding','gzip').send(encoded);
+ };
+}
+const sendInjuries=publicFeed(),sendTranslations=publicFeed();
 app.get('/api/injury-source-status', (req,res)=>res.json({official:officialInjuryStatus,espn:{fetchedAt:cache?.t||null,pollFailedAt:injuryPollError}}));
 app.get('/api/injuries', (req, res) => {
   if (!cache) return res.status(503).json({ error: 'report not loaded yet' });
-  res.set('Cache-Control', 'no-store');
-  res.json({...cache.raw,fetchedAt:cache.t,stale:Date.now()-cache.t>90000,pollFailedAt:injuryPollError});
+  sendInjuries(req,res,{...cache.raw,fetchedAt:cache.t,stale:!!injuryPollError||Date.now()-cache.t>90000,pollFailedAt:injuryPollError});
 });
 app.get('/api/features',(_req,res)=>res.json({advancedPrefs,tradeAI:tradeEnabled}));
-app.get('/api/vapid-public-key', (req, res) => res.json({ key: vapid.publicKey }));
+app.get('/api/vapid-public-key', (req, res) => pushReady?res.json({ key: vapid.publicKey }):res.sendStatus(503));
 function preferenceRow(p) {
   if (!p || !['all','favorites','none'].includes(p.mode)) throw new Error('bad preferences');
   const clean = (a, allowed, max) => {
@@ -256,6 +296,7 @@ const ownedQuery = s => endpointQuery(s.endpoint) + '&keys=eq.' + encodeURICompo
 app.post('/api/subscribe', async (req,res) => {
   const s=req.body;
   if (!validSubscription(s)) return res.status(400).json({error:'bad subscription'});
+  if(!pushReady)return res.sendStatus(503);
   let prefs;
   try { prefs=preferenceRow(s.preferences); } catch { return res.status(400).json({error:'choose preferences'}); }
   try {
@@ -271,13 +312,13 @@ app.post('/api/unsubscribe', async (req,res) => {
   try { await db(ownedQuery(s),'DELETE'); res.json({ok:true}); }
   catch { res.status(503).json({error:'database unavailable'}); }
 });
-app.get('/api/database-health', async (req,res) => {
+getRoute('/api/database-health', async (req,res) => {
   res.set('Cache-Control','no-store');
   try { await db('?select=endpoint&limit=1'); res.json({ok:true}); }
   catch { res.status(503).json({ok:false}); }
 });
 const draftLedger = require('./draft-engine/ledger');
-app.get('/api/arena/draft-assets/:team', async (req,res)=>{
+getRoute('/api/arena/draft-assets/:team', async (req,res)=>{
   const team=req.params.team.toUpperCase();
   res.set('Cache-Control','no-store');
   try{draftLedger.inventory([],team);}catch{return res.status(400).json({error:'Unknown team'});}
@@ -286,7 +327,7 @@ app.get('/api/arena/draft-assets/:team', async (req,res)=>{
     const url=dbUrl.replace(/\/$/,'')+'/rest/v1/arena_draft_assets?select=*&holder_team=eq.'+encodeURIComponent(team)+'&status=eq.verified&limit=500';
     const response=await fetch(url,{redirect:'error',headers:{apikey:dbKey},signal:AbortSignal.timeout(8000)});
     if(!response.ok)throw Error('Database unavailable');
-    const rows=await response.json();
+    const rows=JSON.parse(await boundedBody(response,4000000));
     if(!Array.isArray(rows)||rows.length>=500)throw Error('Incomplete inventory');
     const assets=draftLedger.inventory(rows,team).map(a=>({
       id:a.id,kind:a.kind,draft_year:a.draft_year,round:a.round,original_team:a.original_team,
@@ -325,7 +366,7 @@ async function seasonAverages(id) {
         signal: AbortSignal.timeout(10000)
       });
       if (!r.ok) throw new Error('ESPN ' + r.status);
-      const j = await r.json();
+      const j = JSON.parse(await boundedBody(r,4000000));
       const s = j.statistics || {};
       const row = (s.splits || []).find(x => /regular season/i.test(x.displayName || x.name || ''));
 
@@ -365,7 +406,7 @@ async function seasonAverages(id) {
   }
 }
 
-app.get('/api/player-stats', async (req, res) => {
+getRoute('/api/player-stats', async (req, res) => {
   if (!cache) return res.status(503).json({error: 'report not loaded'});
 
   const ids = [...new Set(
@@ -415,7 +456,7 @@ async function fetchScoreboardDay(day) {
       signal: AbortSignal.timeout(15000)
     });
     if (!r.ok) throw new Error('Scoreboard HTTP ' + r.status + ' date ' + day);
-    const data = await r.json();
+    const data = JSON.parse(await boundedBody(r,5000000));
     if (!Array.isArray(data.events)) throw new Error('Invalid scoreboard');
     if(scoreboardDailyCache.size>=24)scoreboardDailyCache.delete(scoreboardDailyCache.keys().next().value);
     scoreboardDailyCache.set(day, {time: Date.now(), events: data.events});
@@ -586,13 +627,19 @@ if(!demo)setInterval(checkCompletedGames, 60 * 1000);
 const crypto = require('crypto');
 
 const translationMemory = new Map();
+const translationRetry=new Map();
+function memo(map,key,value){
+  map.set(key,value);
+  if(map.size>3000)map.delete(map.keys().next().value);
+}
+let translationPause=0;
 const translationPending = new Map();
 
 async function translationDB(route, method = 'GET', body) {
   const response = await fetch(
     dbUrl.replace(/\/$/, '') + '/rest/v1/' + route,
     {
-      method,
+      method,redirect:'error',
       headers: {
         apikey: dbKey,
         'Content-Type': 'application/json',
@@ -609,7 +656,7 @@ async function translationDB(route, method = 'GET', body) {
     throw new Error('Translation database HTTP ' + response.status);
   }
 
-  const text = await response.text();
+  const text = (await boundedBody(response,8000000)).toString();
   return text ? JSON.parse(text) : null;
 }
 
@@ -627,6 +674,7 @@ async function translateHebrew(value) {
     return translationMemory.get(hash);
   }
 
+  if(translationPause>Date.now()||translationRetry.get(hash)>Date.now())return null;
   if (translationPending.has(hash)) {
     return translationPending.get(hash);
   }
@@ -641,13 +689,14 @@ async function translateHebrew(value) {
 
       if (saved?.length) {
         const translated = saved[0].translated_text;
-        translationMemory.set(hash, translated);
+        if(typeof translated!=='string'||!translated.trim())throw Error('Invalid cached translation');
+        memo(translationMemory,hash,translated);
         return translated;
       }
 
       const apiKey = process.env.GOOGLE_TRANSLATE_API_KEY;
 
-      if (!apiKey) return null;
+      if (!apiKey){memo(translationRetry,hash,Date.now()+3600000);return null;}
 
       const allowed = await translationDB(
         'rpc/reserve_translation_quota',
@@ -657,12 +706,12 @@ async function translateHebrew(value) {
         }
       );
 
-      if (allowed !== true) return null;
+      if (allowed !== true){memo(translationRetry,hash,Date.now()+900000);return null;}
 
       const response = await fetch(
         'https://translation.googleapis.com/language/translate/v2',
         {
-          method: 'POST',
+          method: 'POST',redirect:'error',
           headers: {
             'Content-Type': 'application/json',
             'X-Goog-Api-Key': apiKey
@@ -681,13 +730,15 @@ async function translateHebrew(value) {
         throw new Error('Google Translation HTTP ' + response.status);
       }
 
-      const data = await response.json();
+      const data = JSON.parse(await boundedBody(response,4000000));
 
       const translated =
         data.data?.translations?.[0]?.translatedText;
 
-      if (!translated) return null;
+      if (typeof translated!=='string'||!translated.trim())throw Error('Empty translation');
 
+      // Even if persistence fails, do not pay for the same translation twice.
+      memo(translationMemory,hash,translated);
       await translationDB(
         'translation_cache',
         'POST',
@@ -698,13 +749,14 @@ async function translateHebrew(value) {
         }
       );
 
-      translationMemory.set(hash, translated);
+
 
       return translated;
 
     } catch (error) {
-      console.error('Translation failed:', error.message);
-      return null;
+      translationPause=Date.now()+60000;
+      console.error('Translation temporarily unavailable');
+      return translationMemory.get(hash)||null;
     }
   })();
 
@@ -721,15 +773,15 @@ let hebrewTranslations = {};
 let translationBusy = false;
 
 async function refreshHebrewTranslations() {
-  if(!dbUrl||!dbKey)return;
+  if(!dbUrl||!dbKey||translationPause>Date.now())return;
   if (translationBusy || !cache?.raw) return;
 
   translationBusy = true;
 
   try {
     const next = {};
-
-    for (const team of cache.raw.injuries || []) {
+    const source=cache.raw;
+    for (const team of source.injuries || []) {
       for (const injury of team.injuries || []) {
         const athlete = injury.athlete || {};
         const details = injury.details || {};
@@ -763,6 +815,7 @@ async function refreshHebrewTranslations() {
         const detailHe = await translateHebrew(detail);
         const commentHe = await translateHebrew(comment);
 
+        if(translationPause>Date.now())return;
         next[id] = {
           name: nameHe,
           detail: detailHe,
@@ -786,8 +839,7 @@ async function refreshHebrewTranslations() {
 }
 
 app.get('/api/translations', (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  res.json(hebrewTranslations);
+  sendTranslations(req,res,hebrewTranslations);
 });
 
 setTimeout(refreshHebrewTranslations, 5000);
@@ -802,9 +854,13 @@ setInterval(
 let injuryHistoryBusy = false;
 
 const historyMissing = new Map();
+// Keep one latest event per player. Re-read new rows only, with a periodic
+// reconciliation for restores and out-of-order commits.
+let historyLatest=new Map(),historyCursor=null,historySync=0,historyAt=0;
 async function recordInjuryHistory() {
   if(!dbUrl||!dbKey)return;
-  if (injuryHistoryBusy || !cache?.raw) return;
+  if (injuryHistoryBusy || !cache?.raw || injuryPollError || Date.now()-cache.t>90000 || cache.t===historyAt) return;
+  const observed=cache.t;
 
   injuryHistoryBusy = true;
 
@@ -826,24 +882,24 @@ async function recordInjuryHistory() {
       });
     }
 
-    const previous = new Map();
-    let offset = 0;
-
-    while (true) {
-      const rows = await translationDB(
-        'injury_history?select=*&order=id.desc' +
-        '&limit=1000&offset=' + offset
-      );
-
-      for (const row of rows) {
-        if (!previous.has(row.player_id)) {
-          previous.set(row.player_id, row);
-        }
+    const full=historyCursor===null||Date.now()-historySync>=86400000;
+    const previous=full?new Map():new Map(historyLatest);
+    let cursor=full?null:historyCursor;
+    while(true){
+      const rows=await translationDB('injury_history?select=id,player_id,player_name,team,injury_type,status,medical_update,expected_return,event_type&order=id.asc&limit=1000'+
+        (cursor===null?'':'&id=gt.'+cursor));
+      if(!Array.isArray(rows))throw Error('Invalid history page');
+      if(!rows.length)break;
+      for(const row of rows){
+        if(!row?.player_id||!/^\d+$/.test(String(row.id))||(cursor!==null&&BigInt(row.id)<=BigInt(cursor)))throw Error('Invalid history order');
+        cursor=String(row.id);
+        previous.set(String(row.player_id),row);
       }
-
-      if (rows.length < 1000) break;
-      offset += 1000;
     }
+    historyLatest=previous;
+    historyCursor=cursor;
+    if(full)historySync=Date.now();
+    if(injuryPollError||cache.t!==observed||Date.now()-observed>90000)return;
 
     const events = [];
     for (const id of current.keys()) historyMissing.delete(id);
@@ -885,8 +941,8 @@ async function recordInjuryHistory() {
         old.event_type !== 'removed'
       ) {
         const first = historyMissing.get(id);
-        if (first == null) { historyMissing.set(id,cache.t); continue; }
-        if (first === cache.t) continue;
+        if (first == null) { historyMissing.set(id,observed); continue; }
+        if (first === observed) continue;
         events.push({
           player_id: old.player_id,
           player_name: old.player_name,
@@ -907,12 +963,17 @@ async function recordInjuryHistory() {
         events
       );
 
+      for(const event of events){
+        historyLatest.set(event.player_id,event);
+        historyMissing.delete(event.player_id);
+      }
       console.log(
         'Injury history: saved ' +
         events.length + ' events'
       );
     }
 
+    historyAt=observed;
   } catch (error) {
     console.error(
       'Injury history error:',
@@ -923,7 +984,7 @@ async function recordInjuryHistory() {
   }
 }
 
-app.get('/api/injury-history/:id', async (req, res) => {
+getRoute('/api/injury-history/:id', async (req, res) => {
   const id = req.params.id;
 
   if (!/^\d{1,20}$/.test(id)) {
@@ -987,7 +1048,7 @@ async function loadSchedule(day) {
   schedulePending.set(day,task);
   try {return await task;} finally {schedulePending.delete(day);}
 }
-app.get('/api/games', async (req,res) => {
+getRoute('/api/games', async (req,res) => {
   const day = req.query.date === undefined ? scheduleDay(0) : req.query.date;
   if (!sources.validDay(day,scheduleDay(0))) return res.status(400).json({error:'Date outside season window'});
   try {
@@ -1010,7 +1071,7 @@ function enrichBox(labels,values){
   const pts=statNumber(s.PTS),ast=statNumber(s.AST),to=statNumber(s.TO);
   return {...s,FGM:fgm,FGA:fga,FG_PCT:ratio(fgm,fga),FG3M:pm,FG3A:pa,FG3_PCT:ratio(pm,pa),FTM:ftm,FTA:fta,FT_PCT:ratio(ftm,fta),EFG_PCT:fgm!=null&&pm!=null?ratio(fgm+0.5*pm,fga):null,TS_PCT:fga!=null&&fta!=null?ratio(pts,2*(fga+0.44*fta)):null,AST_TO:ratio(ast,to,1)};
 }
-app.get('/api/boxscore/:id',async(req,res)=>{
+getRoute('/api/boxscore/:id',async(req,res)=>{
   const id=req.params.id;
   if(!/^\d{1,20}$/.test(id))return res.status(400).json({error:'Invalid game ID'});
   try{
@@ -1029,7 +1090,7 @@ app.get('/api/boxscore/:id',async(req,res)=>{
     res.json({id,flow:licensedResults?engineStats.scoreChanges(j.plays||[]):undefined,updatedAt:centerCache.get('game:'+id)?.time,header:j.header||null,teams:box.teams||[],players,leaders:j.leaders||[],plays:j.plays||[],gameInfo:j.gameInfo||null,videos:(j.videos||[]).map(v=>video54(v)).filter(Boolean),source:'ESPN'});
   }catch(e){console.error('Boxscore:',e.message);res.status(503).json({error:'Boxscore unavailable'});}
 });
-app.get('/api/player-profile/:id',async(req,res)=>{
+getRoute('/api/player-profile/:id',async(req,res)=>{
   const id=req.params.id;
   if(!/^\d{1,20}$/.test(id))return res.status(400).json({error:'Invalid player ID'});
   try{
@@ -1043,18 +1104,18 @@ app.get('/api/player-profile/:id',async(req,res)=>{
 
 /* Arena 2: league and team data */
 const arenaBase='https://site.api.espn.com/apis/site/v2/sports/basketball/nba/';
-app.get('/api/arena/standings',async(req,res)=>{try{const standings=await centerFetch('arena:standings','https://site.api.espn.com/apis/v2/sports/basketball/nba/standings',300000);res.json({...standings,updatedAt:centerCache.get('arena:standings')?.time});}catch(e){res.status(503).json({error:'Standings unavailable'});}});
-app.get('/api/arena/teams',async(req,res)=>{try{res.json(await centerFetch('arena:teams',arenaBase+'teams?limit=40',3600000));}catch(e){res.status(503).json({error:'Teams unavailable'});}});
-app.get('/api/arena/team/:id',async(req,res)=>{const id=req.params.id;if(!/^\d{1,3}$/.test(id))return res.sendStatus(400);const paths=['teams/'+id,'teams/'+id+'/roster','teams/'+id+'/schedule','teams/'+id+'/statistics'];const out=await Promise.allSettled(paths.map((p,i)=>centerFetch('arena:'+p,arenaBase+p,i===1?3600000:300000)));res.json(Object.fromEntries(['team','roster','schedule','statistics'].map((k,i)=>[k,out[i].status==='fulfilled'?out[i].value:null])));});
+getRoute('/api/arena/standings',async(req,res)=>{try{const standings=await centerFetch('arena:standings','https://site.api.espn.com/apis/v2/sports/basketball/nba/standings',300000);res.json({...standings,updatedAt:centerCache.get('arena:standings')?.time});}catch(e){res.status(503).json({error:'Standings unavailable'});}});
+getRoute('/api/arena/teams',async(req,res)=>{try{res.json(await centerFetch('arena:teams',arenaBase+'teams?limit=40',3600000));}catch(e){res.status(503).json({error:'Teams unavailable'});}});
+getRoute('/api/arena/team/:id',async(req,res)=>{const id=req.params.id;if(!/^\d{1,3}$/.test(id))return res.sendStatus(400);const paths=['teams/'+id,'teams/'+id+'/roster','teams/'+id+'/schedule','teams/'+id+'/statistics'];const out=await Promise.allSettled(paths.map((p,i)=>centerFetch('arena:'+p,arenaBase+p,i===1?3600000:300000)));res.json(Object.fromEntries(['team','roster','schedule','statistics'].map((k,i)=>[k,out[i].status==='fulfilled'?out[i].value:null])));});
 
 /* Arena 5: live and news */
-app.get('/api/arena/live', async(req,res)=>{
+getRoute('/api/arena/live', async(req,res)=>{
  try {
   const data=await require('./engines/live').snapshot([-1,0,1].map(scheduleDay),loadSchedule,day=>scheduleCache.get(day)?.time);
   res.set('Cache-Control','no-store');res.json(data);
  }catch(e){res.status(503).json({error:'Live unavailable'});}
 });
-app.get('/api/arena/news',async(req,res)=>{
+getRoute('/api/arena/news',async(req,res)=>{
  try {const d=await centerFetch('arena:news',arenaBase+'news?limit=20',300000);const articles=(d.articles||[]).map(x=>({title:x.headline||'',description:x.description||'',published:x.published||'',url:x.links?.web?.href||'',source:'ESPN'})).filter(x=>x.title&&/^https:\/\/(www\.)?espn\.com\//i.test(x.url));res.json({articles});}catch(e){res.status(503).json({error:'News unavailable'});}
 });
 
@@ -1067,10 +1128,10 @@ async function getDirectory51(){
  directoryTask51=(async()=>{const d=await centerFetch('arena:teams',arenaBase+'teams?limit=40',3600000);const teams=(d.sports?.[0]?.leagues?.[0]?.teams||[]).map(x=>x.team);const players=[];let failed=0;
  for(let i=0;i<teams.length;i+=4){await Promise.all(teams.slice(i,i+4).map(async t=>{try{const r=await centerFetch('arena:teams/'+t.id+'/roster',arenaBase+'teams/'+t.id+'/roster',3600000);for(const x of (r.athletes||[]).flatMap(x=>x.items||[x]))if(x.id)players.push({id:String(x.id),name:x.displayName||x.fullName||'',team:t.displayName,teamId:String(t.id),position:x.position?.abbreviation||''});}catch(e){failed++;}}));}
  if(!players.length)throw Error('No roster data');const result={time:Date.now(),players,teams:teams.map(t=>({id:String(t.id),name:t.displayName})),partial:failed>0||teams.length<30};if(licensedResults)result.players=playerHistory.observe(result);if(!result.partial)directory51=result;return result;})();try{return await directoryTask51;}finally{directoryTask51=null;}}
-app.get('/api/arena/directory',async(req,res)=>{try{res.json(await getDirectory51());}catch(e){res.json(league.directory());}});
+getRoute('/api/arena/directory',async(req,res)=>{try{res.json(await getDirectory51());}catch(e){res.json(league.directory());}});
 /* 5.2 persistent Hebrew newsroom */
 let newsBusy52=false, newsModel52=null, newsError52='pending';
-async function json52(url,options={}){const r=await fetch(url,{...options,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('HTTP '+r.status);return r.json();}
+async function json52(url,options={}){const r=await fetch(url,{...options,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('HTTP '+r.status);return JSON.parse(await boundedBody(r,4000000));}
 async function model52(){if(newsModel52)return newsModel52;const d=await json52('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100',{headers:{'x-goog-api-key':process.env.GEMINI_API_KEY}});const m=(d.models||[]).filter(x=>x.supportedGenerationMethods?.includes('generateContent'));const chosen=m.find(x=>x.name==='models/gemini-2.5-flash-lite')||m.find(x=>/3[.\-]5.*flash.*lite/i.test(x.name))||m.find(x=>/3[.\-]1.*flash.*lite/i.test(x.name));if(!chosen)throw Error('Flash Lite model not found');return newsModel52=chosen.name;}
 const arenaReporters52=['ShamsCharania','TheSteinLine','ChrisBHaynes','JakeLFischer','BobbyMarks42','WindhorstESPN','NBA','espn','TheAthleticNBA','HoopsRumors'];
 const arenaNewsHosts52=['espn.com','nba.com','hoopsrumors.com','theathletic.com','nytimes.com','marcstein.substack.com','x.com'];
@@ -1086,7 +1147,7 @@ async function extraNews52(){
  const decode=v=>String(v||'').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,'$1').replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').trim();
  const results=await Promise.all(feeds.map(async ([name,url])=>{try{
  const response=await fetch(url,{signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('HTTP '+response.status);
- const xml=await response.text();if(xml.length>2000000)throw Error('Feed too large');
+ const xml=(await boundedBody(response,2000000)).toString();
  const items=[...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)].slice(0,20).map(m=>{const field=k=>decode(m[1].match(new RegExp('<'+k+'(?:\\s[^>]*)?>([\\s\\S]*?)</'+k+'>','i'))?.[1]);const link=field('link'),title=field('title'),date=Date.parse(field('pubDate'));if(!safeNews52(link)||!title||!Number.isFinite(date))return null;return {source_id:crypto.createHash('sha256').update(link).digest('hex'),source_name:name,reporter:field('dc:creator')||null,original_url:link,original_title:title.slice(0,300),original_summary:field('description').slice(0,500),image_url:null,published_at:new Date(date).toISOString()};}).filter(Boolean);
  extraNewsStatus52[name]={ok:items.length>0,count:items.length};return items;
  }catch(e){extraNewsStatus52[name]={ok:false};return [];}}));
@@ -1105,7 +1166,7 @@ async function refreshNews52(){if(!dbUrl||!dbKey||newsBusy52||!process.env.GEMIN
  const parsed=JSON.parse(g.candidates?.[0]?.content?.parts?.filter(p=>!p.thought).map(p=>p.text||'').join('')||'[]');if(!Array.isArray(parsed))throw Error('Invalid news response');let saved=0;for(const x of batch){const y=parsed.find(p=>p.id===x.source_id);if(!y||typeof y.title!=='string'||typeof y.summary!=='string'||!/[א-ת]/.test(y.title)||!/[א-ת]/.test(y.summary)||y.title.length>300||y.summary.length>1500)continue;await translationDB('nba_news','POST',{...x,hebrew_title:y.title,hebrew_summary:y.summary,category:Number.isFinite(y.importance)&&y.importance<40?'low_priority':['trade','injury','record','game','contract','analysis','news'].includes(y.category)?y.category:'news',is_breaking:y.is_breaking===true&&Number.isFinite(y.importance)&&y.importance>=85});saved++;}newsError52=saved?null:'invalid_translation';
  }catch(e){newsError52='refresh_failed';console.error('News52:',e.message);}finally{newsBusy52=false;}}
 setTimeout(refreshNews52,10000);setInterval(refreshNews52,120000);
-app.get('/api/arena/news-he',async(req,res)=>{
+getRoute('/api/arena/news-he',async(req,res)=>{
   const [saved,live]=await Promise.allSettled([
     dbUrl&&dbKey?translationDB('nba_news?select=source_name,reporter,original_url,original_title,hebrew_title,hebrew_summary,image_url,published_at,category,is_breaking&order=published_at.desc.nullslast&limit=50'):Promise.resolve([]),
     centerFetch('news52:espn',arenaBase+'news?limit=30',120000)
@@ -1146,7 +1207,7 @@ async function leagueLeaders(){
   }
   return sources.leaders(await json52('https://site.api.espn.com/apis/site/v3/sports/basketball/nba/leaders'));
 }
-app.get('/api/arena/leaders',async(req,res)=>{if(leaders52&&Date.now()-leaders52.time<600000)return res.json(leaders52.data);try{if(!leadersTask60)leadersTask60=leagueLeaders().then(data=>{data.updatedAt=Date.now();leaders52={time:Date.now(),data};return data;}).finally(()=>{leadersTask60=null;});res.json(await leadersTask60);}catch(e){if(leaders52)return res.json({...leaders52.data,stale:true});res.status(503).json({error:'Leaders unavailable'});}});
+getRoute('/api/arena/leaders',async(req,res)=>{if(leaders52&&Date.now()-leaders52.time<600000)return res.json(leaders52.data);try{if(!leadersTask60)leadersTask60=leagueLeaders().then(data=>{data.updatedAt=Date.now();leaders52={time:Date.now(),data};return data;}).finally(()=>{leadersTask60=null;});res.json(await leadersTask60);}catch(e){if(leaders52)return res.json({...leaders52.data,stale:true});res.status(503).json({error:'Leaders unavailable'});}});
 
 /* 5.4: normalize ESPN clips, including nested video objects */
 function video54(v, parent={}) {
@@ -1184,13 +1245,13 @@ async function refreshYT55(){
 }
 if(process.env.YOUTUBE_API_KEY)setTimeout(()=>refreshYT55().catch(e=>console.error('YouTube55:',e.message)),3000);
 if(process.env.YOUTUBE_API_KEY)setInterval(()=>refreshYT55().catch(e=>console.error('YouTube55:',e.message)),300000);
-app.get('/api/arena/highlights',async(req,res)=>{try{if(!yt55Cache)await refreshYT55();if(!yt55Cache)return res.status(503).json({error:'Highlights unavailable'});res.json(yt55Cache);}catch(e){console.error('YouTube55:',e.message);if(yt55Cache)return res.json(yt55Cache);res.status(503).json({error:'Highlights unavailable'});}});
+getRoute('/api/arena/highlights',async(req,res)=>{try{if(!yt55Cache)await refreshYT55();if(!yt55Cache)return res.status(503).json({error:'Highlights unavailable'});res.json(yt55Cache);}catch(e){console.error('YouTube55:',e.message);if(yt55Cache)return res.json(yt55Cache);res.status(503).json({error:'Highlights unavailable'});}});
 
 const seasonEnd = () => {
   const now=new Date();
   return now.getUTCFullYear()+Number(now.getUTCMonth()>=8);
 };
-app.get('/api/arena/draft/:year',async(req,res)=>{
+getRoute('/api/arena/draft/:year',async(req,res)=>{
   const y=Number(req.params.year);
   if(!Number.isInteger(y)||y<2000||y>seasonEnd())return res.sendStatus(400);
   try{
@@ -1206,7 +1267,7 @@ app.get('/api/arena/draft/:year',async(req,res)=>{
   }catch{res.status(503).json({error:'Draft unavailable'});}
 });
 
-app.get('/api/arena/contract/:id/:year',async(req,res)=>{
+getRoute('/api/arena/contract/:id/:year',async(req,res)=>{
   const {id,year}=req.params;
   if(!/^\d{1,10}$/.test(id)||!/^\d{4}$/.test(year)||year<seasonEnd()-5||year>seasonEnd()+5)return res.sendStatus(400);
   try{
@@ -1242,7 +1303,7 @@ if(process.env.ARENA_DIGEST==='1'){
   setInterval(dailyEdition,900000);
 }
 
-app.get('/api/arena/leaders/:year',async(req,res)=>{
+getRoute('/api/arena/leaders/:year',async(req,res)=>{
   const year=Number(req.params.year);
   if(!Number.isInteger(year)||year<2000||year>seasonEnd())return res.sendStatus(400);
   const key='leaders:'+year;
@@ -1252,7 +1313,7 @@ app.get('/api/arena/leaders/:year',async(req,res)=>{
     res.json({...sources.leaders(data),updatedAt:centerCache.get(key)?.time});
   }catch{res.status(503).json({error:'Missing season'});}
 });
-app.get('/api/arena/log/:id/:year',async(req,res)=>{
+getRoute('/api/arena/log/:id/:year',async(req,res)=>{
   const year=Number(req.params.year),id=req.params.id;
   if(!/^\d{1,10}$/.test(id)||!Number.isInteger(year)||year<2000||year>seasonEnd())return res.sendStatus(400);
   const key='log:'+id+':'+year;
@@ -1274,7 +1335,7 @@ app.get('/api/arena/log/:id/:year',async(req,res)=>{
   }catch{res.status(503).json({error:'No season log'});}
 });
 
-app.get('/api/arena/caps/:team',async(req,res)=>{
+getRoute('/api/arena/caps/:team',async(req,res)=>{
   const team=req.params.team;
   if(!Object.hasOwn(TEAMS,team))return res.sendStatus(400);
   try{res.json(league.club(team));}
@@ -1352,7 +1413,7 @@ app.post('/api/arena/suggest',async(req,res)=>{
    return {...result,bytes:size,ms:Date.now()-start};
   }catch(e){return {source,valid:false,error:e.cause?.code||e.name,ms:Date.now()-start};}
  }
- app.get('/api/nba-source-check',async(_req,res)=>{
+ getRoute('/api/nba-source-check',async(_req,res)=>{
   res.set('Cache-Control','no-store');
   if(cache&&Date.now()<expires)return res.json(cache);
   if(!pending)pending=Promise.all(sources.map(probe)).then(results=>{cache={checkedAt:new Date().toISOString(),results};expires=Date.now()+600000;return cache;}).finally(()=>{pending=null;});
@@ -1377,7 +1438,7 @@ app.post('/api/arena/suggest',async(req,res)=>{
       return {source:name,http:r.status,contentType:r.headers.get('content-type'),bytesSampled:bytes,jsonKeys:keys,hasSalaryTerms:/salary|salaries|contract|cap hit/i.test(sample),redirect:r.status>=300&&r.status<400,ms:Date.now()-started};
     } catch(e) {return {source:name,error:e.cause?.code||e.name,ms:Date.now()-started};}
   }
-  app.get('/api/contract-source-check', async (_req,res) => {
+  getRoute('/api/contract-source-check', async (_req,res) => {
     res.set('Cache-Control','no-store');
     if(Date.now()<expires && cached)return res.json(cached);
     if(!pending)pending=Promise.all(Object.entries(sources).map(([n,u])=>probe(n,u))).then(results=>{cached={checkedAt:new Date().toISOString(),results};expires=Date.now()+600000;return cached;}).finally(()=>{pending=null;});
@@ -1408,7 +1469,7 @@ async function impactReport(team){
   if(ids.length&&!games.some(Boolean))throw Error('Unavailable');
   return {...impact.summarize(games),requested:ids.length,year,team,updatedAt:Date.now()};
 }
-app.get('/api/arena/impact/:team',async(req,res)=>{
+getRoute('/api/arena/impact/:team',async(req,res)=>{
   const team=req.params.team;
   if(!/^([1-9]|[12]\d|30)$/.test(team))return res.sendStatus(400);
   let item=reports.get(team);
@@ -1425,13 +1486,13 @@ app.get('/api/arena/impact/:team',async(req,res)=>{
 // Same provider and team codes used by the existing teamLogo helper.
 const clubCodes=new Set('atl bos bkn cha chi cle dal den det gs hou ind lac lal mem mia mil min no ny okc orl phi phx por sac sa tor utah wsh'.split(' '));
 const badges=new Map();
-app.get('/api/badge/:code',async(req,res)=>{
+getRoute('/api/badge/:code',async(req,res)=>{
   const code=req.params.code;
   if(!clubCodes.has(code))return res.sendStatus(404);
   if(!badges.has(code)){
     const task=fetch('https://a.espncdn.com/i/teamlogos/nba/500/'+code+'.png',{signal:AbortSignal.timeout(7000),redirect:'error'}).then(async r=>{
       if(!r.ok||!r.headers.get('content-type')?.startsWith('image/png'))throw Error();
-      const data=Buffer.from(await r.arrayBuffer());
+      const data=await boundedBody(r,500000);
       if(data.length>500000||data.toString('hex',0,8)!=='89504e470d0a1a0a')throw Error();
       return data;
     });
@@ -1443,7 +1504,18 @@ app.get('/api/badge/:code',async(req,res)=>{
 });
 
 const seasonSource=require('./season');
-const league=require('./engines/league').cachedRepository(DATA,require('./data/league.json'));
+function initializeLeague(){
+  try{return require('./engines/league').cachedRepository(DATA,require('./data/league.json'));}
+  catch{
+    // Keep injuries, translation and subscriptions online even with a damaged build.
+    console.error('Bundled league edition invalid. Restore the release artifact.');
+    const unavailable=()=>{throw Error('Edition unavailable');};
+    return {club:unavailable,byCode:unavailable,ranked:unavailable,moves:unavailable,
+      profile:unavailable,projections:unavailable,directory:()=>({teams:[],players:[],partial:true}),
+      status:()=>({date:null,stale:true}),refresh:async()=>false};
+  }
+}
+const league=initializeLeague();
 if(process.env.ARENA_FEED_REFRESH!=='0'&&!process.env.NODE_TEST_CONTEXT){
   setInterval(()=>void league.refresh(),1800000).unref();
   if(Date.now()-Date.parse(league.status().observedAt)>21600000)void league.refresh();
@@ -1460,7 +1532,7 @@ app.get('/api/engines/history/:team',(req,res)=>{
  if(!d)return res.sendStatus(400);
  res.json({team:d.code,transactions:d.transactions,stale:d.stale,date:d.date,source:d.source+'transactions/'});
 });
-app.get('/api/arena/season/:type',async(req,res)=>{
+getRoute('/api/arena/season/:type',async(req,res)=>{
   if(!/^[123]$/.test(req.params.type))return res.sendStatus(400);
   try{
     const data=await seasonSource.season(seasonEnd(),Number(req.params.type),arenaBase);
@@ -1477,12 +1549,12 @@ async function portrait(id){
   try{
     const r=await fetch('https://a.espncdn.com/i/headshots/nba/players/full/'+id+'.png',{redirect:'error',signal:AbortSignal.timeout(8000)});
     if(!r.ok||!r.headers.get('content-type')?.startsWith('image/png'))throw Error();
-    const data=Buffer.from(await r.arrayBuffer());
+    const data=await boundedBody(r,800000);
     if(data.length>800000||data.toString('hex',0,8)!=='89504e470d0a1a0a')throw Error();
     return data;
   }finally{downloading--;portraitQueue.shift()?.();}
 }
-app.get('/api/portrait/:id',async(req,res)=>{
+getRoute('/api/portrait/:id',async(req,res)=>{
   const id=req.params.id;
   if(!/^\d{1,10}$/.test(id))return res.sendStatus(400);
   let entry=portraits.get(id);
@@ -1510,13 +1582,13 @@ app.get('/api/engines/players/:id',(req,res)=>{
 const {insights}=require('./engines/intelligence');
 const analytics=insights();
 
-app.get('/api/engines/salary',async(_req,res)=>{
+getRoute('/api/engines/salary',async(_req,res)=>{
  try{
   const d=league.ranked();
   res.json(require('./engines/salary-archive').summary(d));
  }catch{res.sendStatus(503);}
 });
-app.get('/api/engines/results',async(_req,res)=>{
+getRoute('/api/engines/results',async(_req,res)=>{
  if(!licensedResults)return res.status(403).json({error:'Source permission required'});
  try{
   const data=await seasonSource.season(seasonEnd(),2,arenaBase);
@@ -1580,3 +1652,9 @@ app.get('/api/engines/draft',editionResponse(meta=>({
  ...meta,assets:league.directory().teams.flatMap(t=>league.club(t.name).assets)
 })));
 app.get('/api/engines/moves',editionResponse(()=>league.moves()));
+
+app.use((error,_req,res,next)=>{
+ if(res.headersSent)return next(error);
+ if(error.status===400||error.status===413)return res.sendStatus(error.status);
+ res.status(503).json({error:'Data temporarily unavailable'});
+});

@@ -636,7 +636,13 @@ const store = {
   }
 };
 
-let lang=localStorage.getItem('language')==='en'
+function readPreference(key){
+  try{return localStorage.getItem(key);}catch{return null;}
+}
+function savePreference(key,value){
+  try{localStorage.setItem(key,value);}catch{}
+}
+let lang=readPreference('language')==='en'
   ? 'en':'he';
 
 const words={
@@ -983,7 +989,7 @@ async function loadTranslations(){
   if(translationLoading)return;
   translationLoading=true;
   try{
-    const response=await fetch('/api/translations',{cache:'no-store'});
+    const response=await fetch('/api/translations',{signal:AbortSignal.timeout(15000),cache:'no-cache'});
     if(!response.ok)return;
     const data=await response.json();
     if(!data||typeof data!=='object'||Array.isArray(data))return;
@@ -1025,6 +1031,9 @@ let favorites=store.get('favorites',{});
 let history=store.get('historyV2',[]);
 let knownPlayers=store.get('knownPlayers',{});
 
+if(!favorites||typeof favorites!=='object'||Array.isArray(favorites))favorites={};
+if(!knownPlayers||typeof knownPlayers!=='object'||Array.isArray(knownPlayers))knownPlayers={};
+history=Array.isArray(history)?history.filter(x=>x&&typeof x.name==='string'&&Number.isFinite(x.at)):[];
 let prefs=store.get('notificationPrefs',{
   mode:'none',
   teams:[],
@@ -1044,6 +1053,7 @@ let draft=null;
 let notificationsActive=false;
 
 let previous=store.get('injurySnapshotV2',null);
+if(!previous?.items||typeof previous.items!=='object'||Object.values(previous.items).some(p=>!p?.name))previous=null;
 
 function statusKey(value){
   const s=String(value||'').toLowerCase();
@@ -1229,7 +1239,7 @@ async function load(){
 
   try{
     const response=await fetch('/api/injuries',{
-      cache:'no-store'
+      signal:AbortSignal.timeout(25000),cache:'no-cache'
     });
 
     if(!response.ok)throw new Error('HTTP '+response.status);
@@ -1242,12 +1252,13 @@ async function load(){
 
     const list=normalize(raw);
 
-    detectChanges(list);
+    if(!data.stale)detectChanges(list);
 
     players=list;
     lastUpdated=data.fetchedAt||Date.now();
 
-    if(notice==='loadError'){
+    if(data.stale){notice='loadError';noticeError=true;}
+    else if(notice==='loadError'){
       notice='';
       noticeError=false;
     }
@@ -1321,7 +1332,7 @@ function renderHeader(){
 
   $('notice').innerHTML=notice&&(notice!=='loadError'||['injuries','favorites','teams'].includes(tab))
     ? '<div class="notice '+(noticeError?'error':'')+'">'+
-      esc(notice==='loadError'?bi('דוח הפציעות אינו זמין כרגע. ננסה שוב אוטומטית.','Injury feed unavailable. Retrying automatically.'):t(notice))+'</div>'
+      esc(notice==='loadError'&&lastUpdated?bi('מוצג דוח הפציעות האחרון שנשמר. העדכון נכשל.','Showing the last saved injury report. Refresh failed.'):notice==='loadError'?bi('דוח הפציעות אינו זמין כרגע. ננסה שוב אוטומטית.','Injury feed unavailable. Retrying automatically.'):t(notice))+'</div>'
     : '';
 }
 
@@ -1796,11 +1807,11 @@ async function saveNotifications(){
 
     store.set('notificationPrefs',prefs);
 
-    localStorage.setItem(
+    savePreference(
       'notif',notificationsActive?'1':'0'
     );
 
-    localStorage.setItem(
+    savePreference(
       'push',notificationsActive?'1':'0'
     );
 
@@ -1833,7 +1844,7 @@ async function checkNotificationState(){
       sub&&
       prefs.mode!=='none'&&
       Notification.permission==='granted'&&
-      localStorage.getItem('push')==='1'
+      readPreference('push')==='1'
     );
 
     renderHeader();
@@ -1848,7 +1859,7 @@ function setLanguage(value){
 
   lang=value;
 
-  localStorage.setItem('language',lang);
+  savePreference('language',lang);
 
   render(true);
 }
@@ -1858,7 +1869,7 @@ function setTheme(value){
 
   document.documentElement.dataset.theme=value;
 
-  localStorage.setItem('theme',value);
+  savePreference('theme',value);
 
   render(true);
 }
