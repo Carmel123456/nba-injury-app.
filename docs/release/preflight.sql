@@ -6,12 +6,15 @@ with required(tbl,cols) as (values
  ('injury_history','id player_id player_name team injury_type status medical_update expected_return event_type recorded_at'),
  ('translation_cache','source_hash source_text translated_text'),
  ('nba_news','source_id source_name reporter original_url original_title original_summary image_url published_at category is_breaking hebrew_title hebrew_summary'),
+ ('arena_draft_events','id asset_id event_type effective_date source_url evidence created_at'),
  ('arena_draft_assets','id draft_year round kind original_team holder_team terms source_url source_date verified_at status updated_at')
 )
 select tbl,
  array(select col from unnest(string_to_array(cols,' ')) col where not exists
  (select 1 from information_schema.columns c where c.table_schema='public' and c.table_name=tbl and c.column_name=col)) missing,
  cl.relrowsecurity rls,
+ has_table_privilege('anon',cl.oid,'SELECT') anon_read,
+ has_table_privilege('authenticated',cl.oid,'SELECT') signed_in_read,
  has_table_privilege('service_role',cl.oid,'SELECT') service_read,
  has_table_privilege('service_role',cl.oid,'INSERT') service_insert,
  has_table_privilege('service_role',cl.oid,'UPDATE') service_update,

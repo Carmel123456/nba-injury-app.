@@ -29,9 +29,24 @@ async function start(t,mode){
    if(s.endpoint.endsWith('expired'))throw {statusCode:410};
    log.sent.push(JSON.parse(body));
  };
- let phase='first';
+ const article='https://www.espn.com/nba/story/_/id/1/example';
+ const savedNews=[];
+ let phase=process.env.MODE==='official'?'offline':'first';
+ if(process.env.MODE==='official')require('./sources').official=async()=>({
+   rows:new Map([['bostonceltics/example','Out']]),
+   details:new Map([['bostonceltics/example',{team:'Boston Celtics',name:'Example'}]]),
+   publishedAt:Date.now(),state:'ready',url:'https://example.org/report.pdf'
+ });
  global.fetch=async(raw,opts={})=>{
    const url=new URL(raw),route=url.pathname.split('/').at(-1);
+   if(route==='news')return Response.json({articles:[{headline:'Example injury report from the current season',links:{web:{href:article}},published:new Date().toISOString()}]});
+   if(route==='models')return Response.json({models:[{name:'models/gemini-2.5-flash-lite',supportedGenerationMethods:['generateContent']}]});
+   if(route.endsWith(':generateContent')){
+     log.generated=(log.generated||0)+1;
+     const id=require('node:crypto').createHash('sha256').update(article).digest('hex');
+     const text=JSON.stringify([{id,title:'כותרת לבדיקה',summary:'תקציר לבדיקה',category:'injury',importance:55}]);
+     return Response.json({candidates:[{content:{parts:[{text}]}}]});
+   }
    if(route==='scoreboard')return Response.json({events:[]});
    if(route==='injuries'){
      if(phase==='offline')throw Error('offline');
@@ -45,6 +60,11 @@ async function start(t,mode){
      return Response.json({data:{translations:[{translatedText:'דוגמה'}]}});
    }
    if(url.hostname!=='fixture.supabase.co')throw Error('network disabled');
+   if(route==='nba_news'){
+     if(opts.method==='POST')savedNews.push(JSON.parse(opts.body));
+     return Response.json(savedNews);
+   }
+   if(route==='reserve_news_ai_request'){log.newsQuota=(log.newsQuota||0)+1;return Response.json(process.env.MODE==='news');}
    if(route==='push_subscriptions'){
      if(opts.method==='PATCH'){
        if(JSON.parse(opts.body).enabled===false)log.patches++;
@@ -73,12 +93,13 @@ async function start(t,mode){
  if(process.env.MODE==='broken')require.cache[require.resolve('./data/league.json')]={loaded:true,exports:{}};
  require('./app');
  process.on('message',async cmd=>{
-   if(cmd!=='state'&&cmd!=='history'){phase=cmd;await handlers.poll();}
+   if(cmd==='news')await handlers.refreshNews52();
+   else if(cmd!=='state'&&cmd!=='history'){phase=cmd;await handlers.poll();}
    if(cmd==='history')await handlers.recordInjuryHistory();
    await new Promise(resolve=>setImmediate(resolve));
    process.send(log);
  });
- `],{cwd:__dirname,env:{MODE:mode,DATA_DIR:dir,SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SECRET_KEY:'fixture',
+ `],{cwd:__dirname,env:{MODE:mode,GEMINI_API_KEY:mode.startsWith('news')?'fixture':'',NBA_REPORT_ALLOWED:mode==="official"?"1":"0",DATA_DIR:dir,SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SECRET_KEY:'fixture',
  GOOGLE_TRANSLATE_API_KEY:'fixture',ARENA_FEED_REFRESH:'0',...(mode==='broken'?{VAPID_PUBLIC_KEY:'broken'}:{})},stdio:['ignore','ignore','inherit','ipc']});
  t.after(()=>{child.kill();fs.rmSync(dir,{recursive:true,force:true});});
  const [port]=await once(child,'message');
@@ -143,4 +164,38 @@ test('read cache evicts by response bytes as well as entry count',async t=>{
  assert.deepEqual([...entries.keys()],['2']);
  assert.equal(await read('3','long response',1000),'long response');
  assert.equal(entries.size,0);
+});
+test('official-only cold start stays partial and sends no recovery or removal',async t=>{
+ const {cmd,request}=await start(t,'official');
+ const d=await (await request('/api/injuries')).json();
+ assert.equal(d.stale,true);
+ assert.equal(d.sources.official.added,1);
+ assert.equal(d.injuries[0].injuries[0].officialOnly,true);
+ assert.equal((await cmd('history')).history.length,0);
+ assert.equal((await cmd('recover')).sent.length,0);
+ assert.equal((await (await request('/api/injuries')).json()).sources.official.matched,1);
+});
+test('compact injury cache invalidates on stale state and on recovery',async t=>{
+ const {request,cmd}=await start(t,'normal');
+ const read=async encoding=>(await request('/api/injuries?view=cards',{headers:{'Accept-Encoding':encoding}})).json();
+ const first=await read('identity');
+ assert.deepEqual(await read('gzip'),first);
+ await cmd('offline');
+ assert.equal((await read('gzip')).stale,true);
+ await cmd('recover');
+ const next=await read('identity');
+ assert.equal(next.stale,false);
+ assert.equal(next.injuries[0].injuries[0].status,'Questionable');
+});
+for(const mode of ['news','newsDenied'])test('news workflow with simulated persistence and quota '+mode,async t=>{
+ const {request,cmd}=await start(t,mode);
+ await cmd('news');
+ const result=await cmd('news');
+ const d=await (await request('/api/arena/news-he')).json();
+ const state=await (await request('/api/arena/news-sources')).json();
+ assert.equal(result.newsQuota,1);
+ assert.equal(result.generated||0,mode==='news'?1:0);
+ assert.equal(d.articles.length,1);
+ assert.equal(d.articles[0].titleHe||null,mode==='news'?'כותרת לבדיקה':null);
+ assert.equal(state.translation.state,mode==='news'?'ready':'quota');
 });
