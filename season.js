@@ -8,7 +8,7 @@ function normalize(event,type){
     id:String(t.team?.id||''),name:t.team?.displayName||'TBD',side:t.homeAway,
     score:t.score?.displayValue??t.score?.value??null
   }));
-  return {id:String(event.id),type,date,tbd,state:status.type?.state||'pre',status:status.type?.name||'',
+  return {id:String(event.id),venue:c.venue?.id||null,type,date,tbd,state:status.type?.state||'pre',status:status.type?.name||'',
     completed:!!status.type?.completed,period:status.period,clock:status.displayClock,teams};
 }
 async function limited(items,limit,run){
@@ -29,7 +29,7 @@ async function season(year,type,base){
       try{
         const r=await fetch(base+'teams/'+id+'/schedule?season='+year+'&seasontype='+type,{signal:AbortSignal.timeout(9000)});
         if(!r.ok)throw Error();
-        const d=await r.json();
+        const d=JSON.parse(await require('./engines/data').boundedBody(r,4000000));
         if(Number(d.team?.id)!==id||!Array.isArray(d.events)||(!d.events.length&&type===2))throw Error();
         if(d.events.length&&(d.requestedSeason?.year!==year||d.requestedSeason.type!==type))throw Error();
         for(const e of d.events){

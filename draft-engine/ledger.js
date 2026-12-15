@@ -12,7 +12,8 @@ function validateAsset(a){
  if(!a||typeof a.id!=='string'||!a.id||!TEAMS.has(a.original_team)||!TEAMS.has(a.holder_team))return false;
  if(!Number.isInteger(a.draft_year)||a.draft_year<2027||a.draft_year>2100||![1,2].includes(a.round)||!['pick','swap','conditional'].includes(a.kind))return false;
  if(a.status!=='verified'||!Number.isFinite(Date.parse(a.verified_at))||!Number.isFinite(Date.parse(a.source_date)))return false;
- try{if(new URL(a.source_url).protocol!=='https:')return false;}catch{return false;}
+ if(Date.parse(a.source_date)>Date.parse(a.verified_at)||Date.parse(a.verified_at)>Date.now())return false;
+ try{const u=new URL(a.source_url);if(u.protocol!=='https:'||u.username||u.password)return false;}catch{return false;}
  if(!a.terms||typeof a.terms!=='object'||Array.isArray(a.terms))return false;
  const keys=underlying(a);
  if(!Array.isArray(keys)||!keys.length||!keys.every(validPickKey)||new Set(keys).size!==keys.length)return false;
@@ -48,3 +49,23 @@ function assessTransfers(rows,transfers){
  return {status:errors.length?'rejected':'review_required',errors:[...new Set(errors)],review:[...new Set(review)],fullCbaValidated:false};
 }
 module.exports={validateAsset,inventory,assessTransfers};
+
+// Evaluate structured clauses only. Never infer rights from free-form text.
+function resolveRight(asset,positions){
+ const review={status:'review_required'};
+ if(!validateAsset(asset))return review;
+ const keys=underlying(asset);
+ if(asset.kind==='pick')return {status:'specified',key:keys[0]};
+ const slot=k=>Number.isInteger(positions[k])&&positions[k]>=1&&positions[k]<=30?positions[k]:null;
+ if(asset.kind==='conditional'){
+  const {protectTop,primary,rollover}=asset.terms;
+  if(keys.length!==2||!keys.includes(primary)||!keys.includes(rollover)||primary===rollover||
+    !Number.isInteger(protectTop)||protectTop<1||protectTop>30||!slot(primary))return review;
+  return {status:'scenario',key:slot(primary)<=protectTop?rollover:primary};
+ }
+ const {priority}=asset.terms;
+ if(!Number.isInteger(priority)||priority<1||priority>keys.length||
+  keys.some(k=>!slot(k))||new Set(keys.map(slot)).size!==keys.length)return review;
+ return {status:'scenario',key:[...keys].sort((a,b)=>slot(a)-slot(b))[priority-1]};
+}
+module.exports.resolveRight=resolveRight;

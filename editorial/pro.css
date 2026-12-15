@@ -1,0 +1,53 @@
+.studio,.office{padding:22px;border-radius:16px;color:#fff;background:linear-gradient(105deg,#0b1425 10%,#192e45 95%);margin:8px 0 16px}
+.studio{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-inline-start:4px solid #ff414b}
+.office{background:linear-gradient(90deg,#09142577,#071222ef),url(playbook.svg) center 45%/cover;min-height:158px}
+.studio small,.office small{font:700 11px system-ui;letter-spacing:.16em;color:#c2d6f3;direction:ltr;display:inline-block}
+#center-dialog :is(.studio,.office) h2{color:white;font-size:clamp(22px,3vw,32px);line-height:1.18;margin:6px 0}
+.officeLinks,.clubGrid,.figures{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:10px}
+html body #center-dialog .menuList.officeLinks button,.clubGrid button,.figures>div,.runway,.feedNote,.dealIntro{padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink)}
+html body #center-dialog .menuList.officeLinks button{display:grid;grid-template-columns:1fr auto;gap:8px}
+.officeLinks strong,.officeLinks em{grid-column:1/-1}
+.officeLinks strong{font-size:19px}
+.officeLinks span{grid-column:2;grid-row:1}
+.officeLinks small,.clubGrid bdi,.unpick{color:var(--blue);font-weight:700}
+.officeLinks em,.figures small,.runway small{font-size:14px;font-style:normal;color:var(--muted)}
+html body #center-dialog .menuList.officeLinks button:hover,.clubGrid button:hover,.deal:focus-within{border-color:var(--blue);background:var(--raised)}
+.clubGrid button{display:flex;gap:14px;align-items:center;text-align:start}
+.figures{grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));margin:14px 0}
+.figures bdi{display:block;font-size:clamp(15px,1.6vw,21px);font-weight:700;margin-top:5px;font-variant-numeric:tabular-nums}
+.runway{margin:12px 0}
+.runway>div{display:flex;gap:12px;align-items:center;justify-content:space-between;padding-block:5px;font-variant-numeric:tabular-nums}
+.runway meter{flex:1;min-width:0}
+.runway meter::-webkit-meter-optimum-value{background:#4196ed}
+.runway summary,.tradePickEditor summary{cursor:pointer;padding-block:7px;font-weight:700}
+.unpick{display:block;background:none;text-align:start;border:none;min-height:40px}
+.tradeTools button:disabled{opacity:.5;cursor:default}
+.dealIntro{text-align:center;font-weight:600}
+.benchRow:has([data-deal][aria-pressed=true]){background:color-mix(in srgb,var(--blue) 12%,transparent);box-shadow:inset 0 -2px var(--blue)}
+.rightsGrid article,.eventLog article,#payBody tr{content-visibility:auto;contain-intrinsic-size:auto 65px}
+.rightsGrid article{contain-intrinsic-size:auto 155px}
+#payBody tr:hover{background:var(--raised)}
+#center-dialog button:focus-visible,#mobileNav button:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
+#center-dialog .archive{gap:8px}
+@media(max-width:620px){
+ #mobileNav button{min-width:0;padding-inline:2px;font-size:12px}
+ .studio,.office{padding:15px}
+ .studio>div{font-size:14px}
+ .officeLinks,.figures{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ html body #center-dialog .menuList.officeLinks button,.figures>div{padding:11px}
+ .officeLinks strong{font-size:16px}
+ .officeLinks em{font-size:13px}
+ #center-dialog .tradeTools .btn{padding:7px;font-size:13px;flex:auto}
+ .dealBoardTeams:has(article:nth-child(3)){grid-template-columns:1fr}
+ #dealTeams .bench{max-height:38dvh}
+}
+#tradeVerdict{scroll-margin-block-start:90px}
+.clubCode{display:inline-flex;align-items:center;justify-content:center;min-width:33px;padding:5px 4px;border-radius:6px;background:var(--raised);font:700 11px system-ui;color:var(--ink)}
+#center-dialog .eventLog article p[dir=ltr]{text-align:left}
+@media(min-width:900px){
+ .officeLinks{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .office,.officeLinks{max-width:1100px;margin-inline:auto}
+ html body #center-dialog .menuList.officeLinks button{padding:24px}
+ .dealBoardTeam{padding:22px}
+ .dealPlayer{padding-block:10px}
+}

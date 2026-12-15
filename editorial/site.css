@@ -38,11 +38,27 @@ html[dir=ltr] #front>*{direction:ltr}
 .storyText h2,.storyText p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;width:100%}
 .storyText p{-webkit-line-clamp:2;color:#c5ced8;font-size:15px}
 .storyText .read{border:1px solid #bbc3cd;color:white;padding:7px 16px;text-decoration:none;border-radius:3px;font-size:14px;margin-top:4px}
-.photo{position:relative;flex:1;overflow:hidden}
-.photo img{width:100%;height:100%;object-fit:cover;object-position:50% 18%;display:block}
-.photo .widePhoto{width:175%;max-width:none;position:absolute;left:-24%;object-position:50% 17%}
+.photo{position:relative;flex:1;overflow:hidden;container-type:size}
+.photo img{display:block;width:100%;height:100%;object-fit:contain;object-position:right center}
+.photo img[src$="court.jpg"]{object-fit:cover;object-position:center}
+/* Keep the ball handler in view when the phone layout trims the sidelines. */
+.photo img[src$="ld1920.jpg"]{object-fit:cover;object-position:76% 18%}
+.photo img[src$="lb1920.jpg"]{object-fit:cover;object-position:49% 5%}
+/* Limit the width of each portrait relative to the actual photo slot height.
+   Above these ratios a full-width crop cuts into the chin or shoulders. */
+.photo img[src$="tatum.jpg"]{--frame:142cqh}
+.photo img[src$="porter.jpg"]{--frame:182cqh}
+.photo img[src$="fox.jpg"]{--frame:126cqh}
+@supports (width:1cqh){
+ .photo .leadPhoto{width:min(100%,var(--frame,100%));margin-left:auto;object-fit:cover;
+   mask-image:linear-gradient(to right,transparent,#000 18%)}
+ .photo img:is([src$="tatum.jpg"],[src$="porter.jpg"],[src$="fox.jpg"]){object-position:center top}
+}
+.latest img:is([src$="tatum.jpg"],[src$="porter.jpg"],[src$="fox.jpg"]){object-position:center top}
 .dots{position:absolute;bottom:6px;left:10px;display:flex;background:#06090dbb;border-radius:15px}
-.dots button{width:26px;height:28px;display:grid;place-items:center}
+.dots button{width:26px;height:28px;display:grid;place-items:center;border-radius:50%}
+.dots button:focus:not(:focus-visible){outline:none}
+.dots button:focus-visible{outline:2px solid #91c5ff!important;outline-offset:-3px}
 .dots button:before{content:"";background:#aaa;border-radius:50%;width:8px;height:8px}
 .dots button[aria-pressed=true]:before{background:#ff454f}
 .ticker{direction:ltr;display:flex;align-items:stretch;order:1;background:transparent}
@@ -149,7 +165,6 @@ html body #center-dialog .menuList :is(button,a){display:flex;align-items:center
  .storyText .kicker{font-size:10px;padding:2px 7px}
  .storyText p{font-size:11px;-webkit-line-clamp:1}
  .storyText .read{font-size:12px;padding:4px 10px;margin:0}
- .photo .widePhoto{width:220%;left:-43%;object-position:46% 17%}
  .dots{bottom:4px;left:4px}
  .ticker>button{display:none}
  #ticker{gap:6px;padding:0}
@@ -166,9 +181,6 @@ html body #center-dialog .menuList :is(button,a){display:flex;align-items:center
  #center-dialog .center-head h2{font-size:17px}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
-.photo img:not(.widePhoto){object-position:center 6%}
-.photo img[src$="court.jpg"]{object-position:center}
-#front .photo .widePhoto{object-position:50% 23%}
 .storyText h2{-webkit-line-clamp:4}
 @media(max-width:620px){.storyText h2{font-size:clamp(16px,4.55vw,20px)}.storyText{gap:5px}.storyText p{margin:0}.storyText .read{padding:4px 8px}}
 @media(min-width:991px){#drawer #nav :is([data-hub=clubs],[data-hub=stats],[data-hub=gm],[data-51=search]){display:none}}
@@ -180,12 +192,6 @@ html body #center-dialog .menuList :is(button,a){display:flex;align-items:center
 [dir=ltr] #front .lead{direction:ltr}
 @media(max-width:990px){[dir=ltr] .brand{border-right:none!important}}
 /* Roster, salary and schedule controls */
-#front .photo .leadPhoto{object-position:50% 10%}
-#front .photo .leadPhoto:is([src$="/tatum.jpg"],[src$="/porter.jpg"],[src$="/fox.jpg"]){object-fit:contain;object-position:center;background:#0b1016}
-#front .photo .leadPhoto[src$="/court.jpg"]{object-position:center}
-#front .dots button:focus:not(:focus-visible){outline:none!important}
-#front .dots button:focus-visible{outline:2px solid #639efb!important;outline-offset:-3px;border-radius:50%}
-#front .photo .leadPhoto[src*="ld1920"]{object-position:69% 38%}
 #center-dialog #center-close,#injury-dialog-close{background:transparent!important;border:none!important;font-size:26px;line-height:1;min-width:44px;color:var(--muted)}
 .skeleton{display:grid;gap:10px;color:var(--muted);padding:12px 0}
 .skeleton i{display:block;height:15px;width:82%;background:var(--raised)}
@@ -304,3 +310,62 @@ html body .injury-player-link{color:var(--ink);text-decoration:underline;text-de
 @media(max-width:620px){.dealBoardTeams{grid-template-columns:repeat(2,minmax(0,1fr))}.dealBoardTeam{padding:10px}.dealBoardTeam header{gap:5px;font-size:13px}.dealBoardTeam header img{width:28px;height:28px}.dealPlayer{flex-wrap:wrap}.dealPlayer bdi{width:100%;text-align:end}.dealBoardTeam:nth-child(3){grid-column:1/-1;border-top:1px solid var(--line)}.dealMoney{font-size:11px}.dealBoardHeader{padding:12px}.dealBoardHeader>strong{font-size:16px}}
 
 .tradePickEditor{border:1px solid var(--line);border-radius:8px;padding:12px;margin:0 0 16px}.tradePickEditor summary{font-weight:700;cursor:pointer;padding:4px}.tradePickFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}.tradePickFields select,.tradePickFields button{min-width:0;min-height:42px;width:100%}.dealPick small{display:block;font-size:11px;line-height:1.4}.dealPick button{font-size:11px;padding:5px;background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:4px}.dealPick{background:var(--bg);padding:8px 4px}.tradePickEditor #pickError{font-size:12px;color:var(--muted)}
+.insights meter{display:block;width:100%;height:9px;accent-color:#369ccc}
+.insights .archive .btn[aria-pressed=true]{background:#a3162b;color:white}
+.insights #inventoryTeam{width:100%;padding:12px;background:var(--surface);color:var(--ink)}
+.insights #insightBody{min-width:0}
+#center-dialog .insights .center-table :is(th,td):first-child{min-width:0;white-space:normal;width:32%;max-width:36vw}
+#center-dialog .insights .team-logo{width:25px;margin-inline-end:6px;vertical-align:middle}
+.insights .center-scroll{max-height:61dvh}
+.insights .center-scroll th{position:sticky;top:0;z-index:1}
+/* Shared analytics and roster layout */
+#center-dialog .insights,#center-dialog .salaryLayout,#center-dialog .deal{font-variant-numeric:tabular-nums}
+#center-dialog .insights .archive,.stripFilters,.playChoices{display:flex;flex-wrap:wrap;gap:8px;margin-block:12px}
+.stripFilters button,#center-dialog .insights .archive .btn,.playChoices select{color:var(--ink);border:1px solid var(--line);background:var(--surface);border-radius:9px;min-height:42px;padding:8px 14px}
+.stripFilters button[aria-pressed=true],#center-dialog .insights .archive .btn[aria-pressed=true]{color:#fff;background:#ae1b31;border-color:#da334b}
+.rightsGrid,.capMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,256px),1fr));gap:12px;margin-block:16px}
+.rightsGrid article,.capMetrics article,.stepien{background:linear-gradient(130deg,var(--raised),var(--surface));border:1px solid var(--line);border-radius:12px;padding:15px;display:flex;flex-direction:column;gap:10px;overflow-wrap:anywhere}
+#center-dialog .rightsGrid article header,.rightsGrid footer,.reportRow{background:none;position:static;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:0;padding:0;border:0}
+.rightsGrid footer,.edition,.capShare,.eventLog time,.eventLog small,.capMetrics small{font-size:13px;color:var(--muted)}
+.rightsGrid footer{margin-top:auto;border-top:1px solid var(--line);padding-top:10px}
+.rightsGrid small,.eventLog small{background:var(--bg);padding:4px 9px;border-radius:7px;font-weight:600}
+.capMetrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+.capMetrics bdi{font-size:clamp(15px,1.4vw,21px);font-weight:750}
+.capShare{display:block;direction:ltr}
+.eventLog article{display:grid;grid-template-columns:100px 1fr auto;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:14px 6px}
+.eventLog p{margin:4px 0;color:var(--muted);font-size:14px}
+#center-dialog .eventLog{max-height:55dvh;overflow:auto}
+#center-dialog .verifiedList .archive{display:flex;align-items:center;flex-wrap:wrap;gap:10px;border-bottom:1px solid var(--line);padding-block:10px;overflow-wrap:anywhere}
+#center-dialog .verifiedList .archive button{margin-inline-start:auto}
+#center-dialog .btn:hover,.stripFilters button:hover{border-color:var(--blue)}
+#front .reportRow{width:100%;font-size:14px;padding:14px;gap:8px;border-bottom:1px solid var(--line);color:var(--ink);font-weight:650;text-align:start}
+#front .reportRow:hover{background:var(--raised)}
+#front .reportRow small{font-size:13px;color:var(--muted)}
+#front .metricsBar{display:grid;grid-template-columns:repeat(3,1fr);margin:0;gap:0;background:var(--surface)}
+#front .metricsBar button{padding:14px 6px;color:var(--muted);border-inline-end:1px solid var(--line)}
+.metricsBar strong{display:block;color:var(--ink);font-size:24px;line-height:1.3}
+.metricsBar button:hover strong{color:var(--blue)}
+#front .edition{padding:14px}
+@media(max-width:700px){
+ .capMetrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .capMetrics article{padding:10px}
+ .eventLog article{grid-template-columns:1fr auto}
+ .eventLog article div{grid-column:1/-1;grid-row:2}
+ .stripFilters button,#center-dialog .insights .archive .btn{font-size:13px;flex:1 1 40%;padding:6px}
+ .rightsGrid{gap:8px}
+ #front .metricsBar button{font-size:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .stripFilters button,.reportRow,.menuList button{transition:background-color .16s,border-color .16s}
+}
+html body:has(#front .metricsBar) #notice .notice.error{background:transparent;border:0;font-size:13px;color:var(--muted);margin:0;padding:0 0 10px}
+#center-dialog .localBio{max-width:810px;margin:auto}
+#center-dialog .localBio .person{border-bottom:1px solid var(--line)}
+#center-dialog .localBio .center-table :is(td,th):first-child{min-width:0}
+#center-dialog .localBio .center-table :is(td,th){padding-inline:6px}
+.localBio h2{margin-block:8px}
+.pickScenario{font-size:14px}
+.pickScenario summary{cursor:pointer;color:var(--blue)}
+.pickScenario label{display:inline-flex;gap:6px;align-items:center;margin:6px}
+.pickScenario input{width:66px;border-radius:7px;padding:8px;border:1px solid var(--line);color:var(--ink);background:var(--surface)}
+.pickScenario output{display:block;font-weight:700}

@@ -62,7 +62,9 @@ async function get(team){
     if(!response.ok)throw Error('Cap source unavailable');
     const html=await response.text();
     if(html.length>1000000)throw Error('Unexpected content');
-    return {...sheet(html,team),url};
+    const result={...sheet(html,team),team,url};
+    result.roster=require('./engines/salary').terms(result,new Date().toISOString());
+    return result;
   })();
   cache.set(team,{task,expires:Date.now()+3600000});
   try{return await task;}catch(e){cache.get(team).expires=Date.now()+60000;throw e;}
@@ -92,7 +94,7 @@ function ranking(html,now=new Date()){
     players.push({name,team,salary,pct:/^\d+(\.\d+)?%$/.test(pct)?parseFloat(pct):null});
   }
   if(!players.length)throw Error('Salary ranking missing');
-  return {date,season,players:players.sort((a,b)=>b.salary-a.salary)};
+  return {date,season,observedAt:now.toISOString(),players:players.sort((a,b)=>b.salary-a.salary)};
 }
 let ranks;
 async function league(){
