@@ -148,7 +148,7 @@ async function notifyAll(ev,bulletin=null) {
         if(!advancedPrefs||!s.arena_preferences?.[bulletin.kind])continue;
         if(s.notification_mode!=='all' && !bulletin.teams.some(t=>s.favorite_teams?.includes(t)))continue;
       }else if(!selected.length)continue;
-      const msgs = bulletin?[bulletin.message]:selected.length <= 4 ? selected.map(e => ({title: teamHe(e.p.team), body: eventText(e), tag: 'inj-' + keyOf(e.p)})) :
+      const msgs = bulletin?[bulletin.message]:selected.length <= 4 ? selected.map(e => ({title: 'NBA ARENA · '+({new:'פציעה חדשה',chg:'שינוי סטטוס',rem:'הוסר מדוח הפציעות',date:'מועד חזרה',medical:'עדכון רפואי'}[e.t]||'עדכון פציעה'), body: eventText(e)+'\n'+teamHe(e.p.team), tag: 'inj-' + keyOf(e.p), player:/^\d+$/.test(e.p.id)?e.p.id:null})) :
         [{title: 'דוח פצועים NBA', body: selected.length + ' שינויים בדוח הפצועים', tag: 'inj-batch'}];
       for (const m of msgs) {
         try { await webpush.sendNotification({endpoint:s.endpoint, keys:s.keys}, JSON.stringify(m), {timeout:10000}); }
