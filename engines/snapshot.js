@@ -23,9 +23,9 @@ function restrictions(html){
  return {date,list:list.map(([name,team,,until,,note])=>({name,team,until:until==='—'?null:iso(until),note:note==='—'?null:note,combineAfter:iso(note.split('until ')[1]||'')||null}))};
 }
 function validate(d){
- const okDate=s=>/^202[67]-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s));
+ const okDate=s=>/^202[67]-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
  if(!okDate(d.date)||d.date!==d.exceptions.as_of||d.date!==d.restrictions.date||!d.restrictions.list.length||
-   !Array.isArray(d.exceptions.tpes)||!d.transactions.length||d.transactions.some(t=>!t.player||!okDate(t.date)))throw Error('Inconsistent dates or feed');
+   !Array.isArray(d.exceptions.tpes)||d.exceptions.tpes.some(e=>!names.includes(e.team)||!Number.isSafeInteger(e.amount)||e.amount<=0||!okDate(e.expires))||!d.transactions.length||d.transactions.some(t=>!t.player||!okDate(t.date)||t.date>d.date))throw Error('Inconsistent dates or feed');
  if(d.license!==license||d.source!==base||!Number.isFinite(Date.parse(d.observedAt)))throw Error('Untrusted edition');
  if(d.restrictions.list.some(r=>!d.teams[r.team]?.players.some(p=>p.name===r.name)||
     (r.until&&!okDate(r.until))||(r.combineAfter&&!okDate(r.combineAfter))))throw Error('Invalid restriction');
@@ -33,7 +33,7 @@ function validate(d){
   const picks=d.draft[team],roster=d.teams[team]?.players,s=d.summary[team];
   if(!picks?.length||!roster?.length||!s||s.cap?.[0]!==164961000||
      picks.some(p=>!Number.isInteger(p.year)||p.year<2027||p.year>2033||![1,2].includes(p.round)||!p.desc||typeof p.tradeable!=='string')||
-     roster.some(p=>!p.name||!Array.isArray(p.fills)||!Array.isArray(p.ng))||
+     roster.some(p=>!p.name||!Array.isArray(p.fills)||!Array.isArray(p.ng)||p.fills.length!==5||p.ng.length!==5)||
      !['cap','active','dead','apron_total','apron1_room','apron2_room','tax_total','tax_room','holds'].every(k=>s[k]?.length===5&&s[k].every(Number.isFinite)))
    throw Error('Incomplete snapshot '+team);
   const active=roster.filter(p=>p.status==='Active');

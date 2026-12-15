@@ -2,9 +2,10 @@
 function timeline(limit=500){
  const last=new Map(),changes=[];
  function observe(raw,time){
+  if(!Number.isFinite(new Date(time).getTime())||time==null)return;
   const at=new Date(time).toISOString();
-  for(const team of raw.injuries||[])for(const row of team.injuries||[]){
-   const player=String(row.athlete?.id||'');
+  for(const team of raw?.injuries||[])for(const row of team.injuries||[]){
+   const player=String(row?.athlete?.id||'');
    if(!/^\d+$/.test(player)||!row.status)continue;
    const previous=last.get(player),source=row.report||'ESPN';
    if(previous&&previous.observedAt>=at)continue;

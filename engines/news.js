@@ -3,14 +3,15 @@ const {createHash}=require('node:crypto');
 function dedupe(articles,allowed,observedAt){
  const byLink=new Map();
  for(const article of articles){
-  if(!allowed(article.url)||!Number.isFinite(Date.parse(article.published))||Date.parse(article.published)>observedAt+300000)continue;
+  if(!article?.url||!URL.canParse(article.url)||!/^https?:/i.test(article.url)||!allowed(article.url)||!Number.isFinite(Date.parse(article.published))||Date.parse(article.published)>observedAt+300000)continue;
   const url=new URL(article.url);
   url.hash='';
   for(const key of [...url.searchParams.keys()])if(/^(utm_|fbclid|gclid)/i.test(key))url.searchParams.delete(key);
   url.searchParams.sort();
   const id='story:'+createHash('sha256').update(url.href).digest('hex');
   const prior=byLink.get(id);
-  if(prior&&Date.parse(prior.published)>=Date.parse(article.published))continue;
+  if(prior&&prior.titleHe&&!article.titleHe&&Date.parse(prior.published)===Date.parse(article.published))continue;
+  if(prior&&Date.parse(prior.published)>Date.parse(article.published))continue;
   byLink.set(id,{...article,id,observedAt:new Date(observedAt).toISOString(),effectiveAt:article.published,
    schemaVersion:1,verification:'attributed_only',publicationRights:'unverified',
    translation:article.titleHe?'existing_translation':'untranslated'});

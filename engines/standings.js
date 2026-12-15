@@ -18,16 +18,16 @@ module.exports={standings};
 function table(games){
  const ids=new Set(),results=[],seen=new Set(),remaining=new Map(),names=new Map();
  let skipped=0;
- const score=v=>/^\d+$/.test(String(v))?Number(v):null;
+ const score=v=>Number.isSafeInteger(Number(v))&&/^\d+$/.test(String(v))?Number(v):null;
  for(const g of games){
-  if(g?.type!==2||/CANCEL/.test(g.status))continue;
-  if(!g.id||seen.has(g.id)||!Array.isArray(g.teams)){skipped++;continue;}
+  if(g?.type!==2||/CANCEL/i.test(g.status))continue;
+  if(!g.id||seen.has(g.id)||!Array.isArray(g.teams)||g.teams.length!==2||g.teams.some(t=>!t)){skipped++;continue;}
   const h=g.teams.find(t=>t.side==='home'),a=g.teams.find(t=>t.side==='away');
   if(!h?.id||!a?.id||a.id===h.id){skipped++;continue;}
   seen.add(g.id);
   for(const t of [h,a]){
    ids.add(t.id);names.set(t.id,t.name);
-   if(!g.completed&&!/CANCEL/.test(g.status))remaining.set(t.id,(remaining.get(t.id)||0)+1);
+   if(!g.completed&&!/CANCEL/i.test(g.status))remaining.set(t.id,(remaining.get(t.id)||0)+1);
   }
   results.push({id:g.id,home:h.id,away:a.id,completed:g.completed,homeScore:score(h.score),awayScore:score(a.score)});
  }

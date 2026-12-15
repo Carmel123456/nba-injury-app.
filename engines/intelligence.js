@@ -5,9 +5,9 @@ const {archive}=require('./archive');
 const {observation}=require('./data');
 function insights(){
  const store=archive(),dates=new Map();
- let last;
+ let last,previous;
  function season(data){
-  if(last?.updatedAt===data.updatedAt&&last?.year===data.year)return last;
+  if(previous===data&&last?.updatedAt===data.updatedAt&&last?.year===data.year)return last;
   if(last?.year!==data.year)dates.clear();
   const results=table(data.games);
   const rest=schedule(data.games,'America/New_York',dates);
@@ -18,8 +18,9 @@ function insights(){
    return {...row,maxWins:uncertain?null:row.maxWins,tieUnresolved:!!(row.tieUnresolved||(uncertain&&row.headToHead!==null)),rest:r||null,venueChanges:r?.venuePairs?r.venueChanges:null,
     id:row.id,recordId:'season:'+data.year+':team:'+row.id};
   });
-  const completed=data.games.filter(g=>g.completed&&Number.isFinite(Date.parse(g.date)));
+  const completed=data.games.filter(g=>g?.completed&&Number.isFinite(Date.parse(g.date)));
   const effectiveAt=completed.map(g=>g.date).sort().at(-1)||null;
+  previous=data;
   last={year:data.year,updatedAt:data.updatedAt,observedAt,effectiveAt,schemaVersion:1,source:'ESPN',
    verification:'derived',coverage:data.missing.length||data.skipped||results.rejected||teams.length!==30?'partial':'provided_games_only',
    teams,rejected:results.rejected,zone:'America/New_York',officialTieBreaks:false};

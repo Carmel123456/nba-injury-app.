@@ -40,7 +40,7 @@ function reader({entries=new Map(),limit=500,parallel=12,clock=Date.now,
     if(i===0&&[502,503,504].includes(response.status)&&!response.headers.has('retry-after')){
      health.retries++;await response.body?.cancel();await sleep(250);continue;
     }
-    if(!response.ok)throw Error('Source HTTP '+response.status);
+    if(!response.ok){await response.body?.cancel();throw Error('Source HTTP '+response.status);}
     const data=await response.json();
     if(data==null)throw Error('Missing source value');
     entries.delete(key);

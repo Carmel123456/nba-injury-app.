@@ -213,6 +213,17 @@ async function poll() {
 
 /* ---------- web ---------- */
 const app = express();
+const demo=process.env.ARENA_DEMO==='1';
+if(demo){
+ const page=fs.readFileSync(path.join(__dirname,'index.html'),'utf8').replace('<html lang=', '<html data-demo="1" lang=');
+ app.get(['/','/index.html'],(_req,res)=>res.set('Content-Security-Policy',"connect-src 'self'; img-src 'self' data: blob:; frame-src 'none'; media-src 'self'; font-src 'self'").send(page));
+ app.use('/api',(req,res,next)=>{
+  if(!['GET','HEAD'].includes(req.method))return res.sendStatus(405);
+  if(req.path==='/arena/directory')return res.json(league.directory());
+  if(/^\/(?:engines\/|arena\/(?:caps\/|pay$|projections$|draft-assets\/)|features$)/.test(req.path))return next();
+  res.status(503).json({error:'Outside snapshot coverage'});
+ });
+}
 app.use(express.json({ limit: '32kb' }));
 
 app.get('/api/injury-source-status', (req,res)=>res.json({official:officialInjuryStatus,espn:{fetchedAt:cache?.t||null,pollFailedAt:injuryPollError}}));
@@ -296,7 +307,7 @@ app.get('/icon-192.png', sendFile('icon-192.png'));
 app.get('/icon-512.png', sendFile('icon-512.png'));
 
 async function pollLoop() { const start=Date.now(); await poll(); setTimeout(pollLoop, Math.max(1000,POLL_MS-(Date.now()-start))); }
-pollLoop();
+if(!demo)pollLoop();
 app.listen(PORT, () => console.log('Listening on port ' + PORT));
 
 /* ---------- season averages ---------- */
@@ -567,9 +578,9 @@ async function checkCompletedGames() {
   }
 }
 
-checkCompletedGames();
+if(!demo)checkCompletedGames();
 
-setInterval(checkCompletedGames, 60 * 1000);
+if(!demo)setInterval(checkCompletedGames, 60 * 1000);
 /* ---------- Hebrew translation ---------- */
 
 const crypto = require('crypto');
@@ -1524,7 +1535,9 @@ app.get('/api/engines/status',(_req,res)=>res.json({edition:league.status(),resu
 app.get('/api/engines/brief',(_req,res)=>{
  const {names}=require('./engines/snapshot');
  const clubs=names.map(n=>league.club(n));
- const top=league.ranked().players.slice(0,6);
+ const top=league.ranked().players.slice(0,6).map(p=>({
+  ...p,id:league.club(p.team).roster.find(r=>r.name===p.name&&r.salary===p.salary)?.id
+ }));
  const moves=clubs.flatMap(c=>c.transactions.filter(t=>t.line).map(t=>({...t,team:c.team})))
    .sort((a,b)=>b.date.localeCompare(a.date));
  const unique=new Map();
@@ -1541,3 +1554,29 @@ app.get('/api/engines/profile/:id',(req,res)=>{
  if(!d)return res.sendStatus(404);
  res.json(d);
 });
+
+// Read from the same immutable edition as the club sheets. No upstream probes.
+app.get('/healthz',(_req,res)=>{
+ const status=league.status();
+ res.status(league.directory().teams.length===30?200:503).json({date:status.date,stale:status.stale});
+});
+// Only two public league resources. Rebuild compressed bytes on edition/staleness changes.
+function editionResponse(get){
+ let cached;
+ return (req,res)=>{
+  const {date,observedAt,stale}=league.status();
+  const key=JSON.stringify([date,observedAt,stale]);
+  if(cached?.key!==key){
+   const body=Buffer.from(JSON.stringify(get({date,stale})));
+   cached={key,body,gzip:require('node:zlib').gzipSync(body,{level:4})};
+  }
+  const gzip=req.acceptsEncodings('gzip','identity')==='gzip';
+  res.vary('Accept-Encoding').type('application/json').set('Cache-Control','private, max-age=300');
+  if(gzip)res.set('Content-Encoding','gzip');
+  res.send(gzip?cached.gzip:cached.body);
+ };
+}
+app.get('/api/engines/draft',editionResponse(meta=>({
+ ...meta,assets:league.directory().teams.flatMap(t=>league.club(t.name).assets)
+})));
+app.get('/api/engines/moves',editionResponse(()=>league.moves()));

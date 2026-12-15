@@ -9,7 +9,8 @@ function seed(games,complete=false){
  }
  let rejected=0;
  for(const g of games){
-  if(g?.type!==2||/CANCEL/.test(g.status))continue;
+  if(g?.type!==2||/CANCEL/i.test(g.status))continue;
+  if(!Array.isArray(g.teams)||g.teams.length!==2||g.teams.some(t=>!t)){rejected++;continue;}
   const [home,away]=['home','away'].map(s=>g.teams?.find(t=>t.side===s));
   const h=clubs.get(codeOf(home?.name)),a=clubs.get(codeOf(away?.name));
   if(!h||!a||h===a||!g.id||ids.has(g.id)){rejected++;continue;}
@@ -19,7 +20,7 @@ function seed(games,complete=false){
    pending.push({id:g.id,home:h.code,away:a.code,date:g.date});continue;
   }
   const scores=[home.score,away.score];
-  if(scores.some(n=>!/^\d+$/.test(String(n)))||+scores[0]===+scores[1]){rejected++;continue;}
+  if(scores.some(n=>!Number.isSafeInteger(Number(n))||!/^\d+$/.test(String(n)))||+scores[0]===+scores[1]){rejected++;continue;}
   const margin=+scores[0]-scores[1];
   for(const [club,opponent,delta] of [[h,a,margin],[a,h,-margin]]){
    club.games.push({opponent,won:delta>0});club.diff+=delta;if(delta>0)club.wins++;

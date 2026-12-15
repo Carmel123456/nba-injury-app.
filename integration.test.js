@@ -110,3 +110,31 @@ test('local league API works offline for all clubs with dated rights and two-sid
  assert.equal((await (await get('arena/caps/LA%20Clippers')).json()).code,'LAC');
  assert.equal((await (await get('engines/salary')).json()).teams.length,30);
 });
+
+test('read-only preview, complete league inventory and no inherited write access',{timeout:15000},async t=>{
+ const child=spawn(process.execPath,['-e',`
+  const listen=require('express').application.listen;
+  require('express').application.listen=function(){
+   const server=listen.call(this,0,'127.0.0.1',()=>process.send({port:server.address().port,dir:process.env.DATA_DIR,isolated:!process.env.SUPABASE_SECRET_KEY}));
+  };
+  require('./preview.cjs');
+ `],{cwd:__dirname,env:{SUPABASE_SECRET_KEY:'fixture'},stdio:['ignore','ignore','inherit','ipc']});
+ t.after(()=>child.kill());
+ const [{port,dir,isolated}]=await once(child,'message');
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ assert.ok(isolated);
+ const get=(route,options)=>fetch('http://127.0.0.1:'+port+route,options);
+ assert.equal((await get('/healthz')).status,200);
+ assert.match(await (await get('/')).text(),/data-demo="1"/);
+ assert.equal((await get('/api/subscribe',{method:'POST'})).status,405);
+ assert.equal((await get('/api/injuries')).status,503);
+ const {assets}=await (await get('/api/engines/draft')).json();
+ assert.equal(new Set(assets.map(a=>a.holder_team)).size,30);
+ assert.equal(new Set(assets.map(a=>a.id)).size,assets.length);
+ const {teams}=await (await get('/api/arena/directory')).json();
+ for(const team of teams){
+  const sheet=await (await get('/api/arena/caps/'+encodeURIComponent(team.name))).json();
+  assert.equal(sheet.code,team.id);
+  assert.deepEqual(sheet.assets,assets.filter(a=>a.holder_team===team.id));
+ }
+});

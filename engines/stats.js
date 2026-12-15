@@ -13,17 +13,19 @@ function aggregate(games){
 }
 module.exports={aggregate};
 function fromBox(gameId,completed,s){
- const number=x=>x==null||String(x).trim()===''||!Number.isFinite(Number(x))?null:Number(x);
+ const number=x=>!['string','number'].includes(typeof x)||!/^\d+(?:\.\d+)?$/.test(String(x).trim())||!Number.isFinite(Number(x))?null:Number(x);
  const row={id:gameId,completed,played:!!s};
  if(!s)return row;
  for(const key of fields)row[key]=number(s[key.toUpperCase()]);
  row.tov=number(s.TO??s.TOV);
  const match=/^(\d+):([0-5]\d)$/.exec(s.MIN);
  row.minutes=match?Number(match[1])+Number(match[2])/60:number(s.MIN);
- if(!fields.some(k=>row[k]!=null))row.played=false;
+
  for(const [made,attempts] of [['fgm','fga'],['fg3m','fg3a'],['ftm','fta']]){
   if(row[made]!==null&&row[attempts]!==null&&row[made]>row[attempts])row[made]=row[attempts]=null;
  }
+ for(const key of fields)if(key!=='minutes'&&!Number.isSafeInteger(row[key]))row[key]=null;
+ row.played=fields.some(k=>row[k]!=null);
  return row;
 }
 function scoreChanges(plays){
