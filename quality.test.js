@@ -48,6 +48,12 @@ test('push and notification click use safe destinations with and without a windo
   events.notificationclick({waitUntil,notification:{...sent.pop(),close(){}}});await pending;
  }
  assert.deepEqual(opened,['/?view=games','/?view=news','/?view=injuries']);
+ events.push({waitUntil,data:{json:()=>({tag:'inj-1',player:'123'})}});await pending;
+ const notification=sent.pop();
+ assert.equal(notification.icon,'/icon-192.png');
+ assert.match(notification.image,/123\.png$/);
+ events.notificationclick({waitUntil,notification:{...notification,close(){}}});await pending;
+ assert.equal(opened.at(-1),'/?view=injuries&player=123');
  self.clients.matchAll=async()=>[{postMessage:m=>opened.push(m.arenaTarget),focus(){}}];
  events.notificationclick({waitUntil,notification:{data:{arenaTarget:'https://example.org'},close(){}}});await pending;
  assert.equal(opened.at(-1),'injuries');
