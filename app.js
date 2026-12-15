@@ -333,7 +333,7 @@ function injuryCards({injuries}){
  })}))};
 }
 app.get('/api/injury-source-status', (req,res)=>res.json(injurySources()));
-app.get('/api/injuries', async (req, res) => {
+getRoute('/api/injuries', async (req, res) => {
   // Share one bounded cold-start wait while the optional report source retries.
   if(!cache&&initialReport)await initialReport;
   if (!cache) return res.status(503).json({ error: 'report not loaded yet' });
@@ -409,8 +409,16 @@ getRoute('/api/arena/draft-assets/:team', async (req,res)=>{
   }catch{res.status(503).json({error:'Draft inventory unavailable'});}
 });
 const sendFile = (name) => (req, res) => res.sendFile(path.join(__dirname, name));
-app.get('/', sendFile('index.html'));
-app.get('/index.html', sendFile('index.html'));
+// Static for the lifetime of a release. Avoid compressing HTML on every request.
+const pageBytes=fs.readFileSync(path.join(__dirname,'index.html'));
+const gzipPage=require('node:zlib').gzipSync(pageBytes);
+app.get(['/','/index.html'],(req,res)=>{
+  res.vary('Accept-Encoding').type('html').set('Cache-Control','no-cache');
+  if(req.acceptsEncodings('gzip','identity')==='gzip'){
+    return res.set('Content-Encoding','gzip').send(gzipPage);
+  }
+  res.send(pageBytes);
+});
 app.get('/sw.js', sendFile('sw.js'));
 app.get('/manifest.webmanifest', sendFile('manifest.webmanifest'));
 app.get('/icon-180.png', sendFile('icon-180.png'));
@@ -744,6 +752,7 @@ async function translationDB(route, method = 'GET', body) {
   );
 
   if (!response.ok) {
+    await response.body?.cancel();
     throw new Error('Translation database HTTP ' + response.status);
   }
 
@@ -1266,7 +1275,8 @@ getRoute('/api/player-profile/:id',async(req,res)=>{
 
 /* Arena 2: league and team data */
 const arenaBase='https://site.api.espn.com/apis/site/v2/sports/basketball/nba/';
-getRoute('/api/arena/standings',async(req,res)=>{try{const standings=await centerFetch('arena:standings','https://site.api.espn.com/apis/v2/sports/basketball/nba/standings',300000);res.json({...standings,updatedAt:centerCache.get('arena:standings')?.time});}catch(e){res.status(503).json({error:'Standings unavailable'});}});
+const sendStandings=publicFeed();
+getRoute('/api/arena/standings',async(req,res)=>{try{const standings=await centerFetch('arena:standings','https://site.api.espn.com/apis/v2/sports/basketball/nba/standings',300000);sendStandings(req,res,{...standings,updatedAt:centerCache.get('arena:standings')?.time},standings);}catch(e){res.status(503).json({error:'Standings unavailable'});}});
 getRoute('/api/arena/teams',async(req,res)=>{try{res.json(await centerFetch('arena:teams',arenaBase+'teams?limit=40',3600000));}catch(e){res.status(503).json({error:'Teams unavailable'});}});
 getRoute('/api/arena/team/:id',async(req,res)=>{
  const id=req.params.id;
@@ -1347,7 +1357,9 @@ async function listFlashLiteModels52(){
   pageToken=typeof d?.nextPageToken==='string'?d.nextPageToken:'';
   if(!pageToken)break;
  }
- const ranked=newsroom.rankFlashLiteModels(all,new Set(failedModels52.keys()));
+ // Only stable text SKUs with published free-tier availability. No paid or preview fallback.
+ const ranked=newsroom.rankFlashLiteModels(all,new Set(failedModels52.keys()))
+  .filter(name=>/^models\/gemini-(?:3\.5|3\.1|2\.5)-flash-lite$/.test(name));
  if(!ranked.length)throw Error('Flash Lite model not found');
  return ranked;
 }
@@ -1429,7 +1441,7 @@ async function extraNews52(){
     signal:AbortSignal.timeout(8000)
    });
    if(response.url&&!safeNews52(response.url))throw Error('unsafe_redirect');
-   if(!response.ok)throw Error('HTTP '+response.status);
+   if(!response.ok){await response.body?.cancel();throw Error('HTTP '+response.status);}
    const xml=(await boundedBody(response,2000000)).toString();
    const items=newsroom.parseFeedXml(xml,name,safeNews52,20);
    if(!items.length)throw Error('empty_feed');
@@ -1438,7 +1450,7 @@ async function extraNews52(){
    return items;
   }catch(e){
    const fallback=cachedFeed&&now-cachedFeed.lastSuccess<1800000?cachedFeed.items:[];
-   extraNewsStatus52[name]={ok:false,count:fallback.length,stale:fallback.length>0,checkedAt:now,lastSuccess:cachedFeed?.lastSuccess||null,error:e.message||'feed_error'};
+   extraNewsStatus52[name]={ok:false,count:fallback.length,stale:fallback.length>0,checkedAt:now,lastSuccess:cachedFeed?.lastSuccess||null,error:/^HTTP \d{3}$/.test(e.message)?e.message:'feed_error'};
    return fallback;
   }
  }));
@@ -1515,39 +1527,47 @@ let savedEdition=null;
 function readSavedNews(){
  if(savedEdition&&savedEdition.until>Date.now())return savedEdition.task;
  const task=translationDB('nba_news?select=source_name,reporter,original_url,original_title,hebrew_title,hebrew_summary,image_url,published_at,category,is_breaking&order=published_at.desc.nullslast&limit=50');
- savedEdition={task,until:Date.now()+20000};
+ savedEdition={task,until:Date.now()+120000};
  task.catch(()=>{if(savedEdition?.task===task)savedEdition=null;});
  return task;
 }
 const sendNews=publicFeed();
+let renderedNews=null;
 getRoute('/api/arena/news-he',async(req,res)=>{
   const [saved,live]=await Promise.allSettled([
-    dbUrl&&dbKey?readSavedNews():Promise.resolve([]),
+    dbUrl&&dbKey?readSavedNews():Promise.resolve(null),
     centerFetch('news52:espn',arenaBase+'news?limit=30',120000)
   ]);
-  const validLive=live.status==='fulfilled'&&Array.isArray(live.value?.articles)&&
-    live.value.articles.some(x=>typeof x?.headline==='string'&&x.headline.trim()&&safeNews52(x.links?.web?.href)&&Number.isFinite(Date.parse(x.published)));
+  const validStory=x=>typeof x?.headline==='string'&&x.headline.trim()&&
+    safeNews52(x.links?.web?.href)&&Number.isFinite(Date.parse(x.published))&&Date.parse(x.published)<=Date.now()+300000;
+  const validLive=live.status==='fulfilled'&&Array.isArray(live.value?.articles)&&live.value.articles.some(validStory);
   if(validLive){
     lastGoodLiveNews52={value:live.value,time:centerCache.get('news52:espn')?.time||Date.now()};
   }
   if(lastGoodLiveNews52&&Date.now()-lastGoodLiveNews52.time>3600000)lastGoodLiveNews52=null;
   const liveArticles=lastGoodLiveNews52?.value?.articles;
   const staleLive=!validLive;
+  const daily=digest?.day===scheduleDay(0)?digest:null;
+  // Do not re-tokenize or recompress the same edition for each reader in a burst.
+  if(renderedNews&&renderedNews.until>Date.now()&&renderedNews.live===liveArticles&&
+      renderedNews.saved===saved.value&&renderedNews.stale===staleLive&&renderedNews.daily===daily){
+    return sendNews(req,res,renderedNews.body,renderedNews);
+  }
   const articles=new Map();
   const safe=safeNews52;
   for(const x of Array.isArray(saved.value)?saved.value:[]){
-    if(!x||!safe(x.original_url)||!Number.isFinite(Date.parse(x.published_at))||
+    if(!x||!safe(x.original_url)||!Number.isFinite(Date.parse(x.published_at))||Date.parse(x.published_at)>Date.now()+300000||
        typeof x.original_title!=='string'||!x.original_title.trim()||
        (x.hebrew_title!=null&&typeof x.hebrew_title!=='string')||
        (x.hebrew_summary!=null&&typeof x.hebrew_summary!=='string'))continue;
     const url=newsroom.canonicalUrl(x.original_url)||x.original_url.split('?')[0];
     const mapKey=newsroom.storyKeyUrl(url)||url;
+    if(articles.has(mapKey))continue; // Newest saved edition comes first.
     articles.set(mapKey,{url,source:x.source_name,originalTitle:x.original_title,reporter:x.reporter,titleHe:x.hebrew_title,descriptionHe:x.hebrew_summary,image:x.image_url,published:x.published_at||'',category:x.category,isBreaking:x.is_breaking===true});
   }
   for(const x of Array.isArray(liveArticles)?liveArticles:[]){
-    if(!x)continue;
-    const href=x.links?.web?.href;
-    if(!safe(href)||typeof x.headline!=='string'||!x.headline)continue;
+    if(!validStory(x))continue;
+    const href=x.links.web.href;
     const url=newsroom.canonicalUrl(href)||href.split('?')[0];
     const mapKey=newsroom.storyKeyUrl(url)||url;
     const tags=type=>(Array.isArray(x.categories)?x.categories:[]).filter(c=>c?.type===type&&typeof c.description==='string').map(c=>c.description);
@@ -1557,7 +1577,11 @@ getRoute('/api/arena/news-he',async(req,res)=>{
     articles.set(mapKey,{...original,...prev,image:image||prev?.image||null,teams:tags('team'),players:tags('athlete'),topics:tags('topic')});
   }
   if(!articles.size&&!validLive)return res.status(503).json({error:'News unavailable'});
-  sendNews(req,res,{digest:digest?.day===scheduleDay(0)?digest:null,articles:newsroom.editorial(newsroom.dedupe([...articles.values()],safe,Date.now()).filter(a=>a.category!=='low_priority')).sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)),updatedAt:lastGoodLiveNews52?.time,stale:staleLive||undefined});
+  const body={digest:daily,articles:newsroom.editorial(newsroom.dedupe([...articles.values()],safe,Date.now())
+    .filter(a=>a.category!=='low_priority')).sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)),
+    updatedAt:lastGoodLiveNews52?.time,stale:staleLive||undefined};
+  renderedNews={body,live:liveArticles,saved:saved.value,stale:staleLive,daily,until:Date.now()+10000};
+  sendNews(req,res,body,renderedNews);
 });
 /* NBA official league leaders fallback, no fabricated rankings */
 let leaders52=null, leadersTask60=null;

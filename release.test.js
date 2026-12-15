@@ -244,3 +244,17 @@ test('multiple selected updates for the same player produce one push',async t=>{
  assert.match(result.sent[0].body,/2027-01-10/);
  assert.match(result.sent[0].body,/עדכון רפואי/);
 });
+
+test('HTML compression preserves content, revalidation and encoding negotiation',async t=>{
+ const {request}=await start(t,'normal');
+ const identity=await request('/index.html',{headers:{'Accept-Encoding':'identity'}});
+ const gzip=await request('/',{headers:{'Accept-Encoding':'gzip'}});
+ assert.equal(identity.headers.get('content-encoding'),null);
+ assert.equal(gzip.headers.get('content-encoding'),'gzip');
+ assert.match(gzip.headers.get('vary'),/Accept-Encoding/i);
+ assert.ok(Number(gzip.headers.get('content-length'))<Number(identity.headers.get('content-length')));
+ assert.equal(await identity.text(),await gzip.text());
+ const etag=gzip.headers.get('etag');
+ assert.ok(etag);
+ assert.notEqual(etag,identity.headers.get('etag'));
+});

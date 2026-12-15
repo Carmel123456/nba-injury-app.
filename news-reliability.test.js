@@ -120,6 +120,9 @@ async function spawnNewsApp(t,mode){
    const server=listen.call(this,0,'127.0.0.1',()=>process.send(server.address().port));
   };
   const log={modelsCalls:0,genModels:[],thinkingLevels:{},newsQuota:0,transQuota:0,transCacheHits:0,espnNewsFail:false};
+  let offset=0;
+  const now=Date.now;
+  Date.now=()=>now()+offset;
   const savedNews=[];
   const espnUrl='https://www.espn.com/nba/story/_/id/55/lakers-sign-guard';
   const rssUrl='https://www.hoopsrumors.com/2026/12/lakers-guard.html';
@@ -132,6 +135,7 @@ async function spawnNewsApp(t,mode){
    ]}]});
    if(route==='scoreboard')return Response.json({events:[]});
    if(route==='news'){
+    if(log.espnNewsFail&&process.env.MODE==='malformed')return Response.json({articles:[null,{headline:{},published:'broken'}]});
     if(log.espnNewsFail)return new Response('',{status:503});
     return Response.json({articles:[{headline:'Sources: Lakers agree to sign guard Spencer Dinwiddie',links:{web:{href:espnUrl+'?utm_source=espn'}},published:new Date().toISOString()}]});
    }
@@ -141,6 +145,7 @@ async function spawnNewsApp(t,mode){
    if(url.hostname==='marcstein.substack.com')return new Response('',{status:503});
    if(route==='models'){
     log.modelsCalls++;
+    if(process.env.MODE==='nontext')return Response.json({models:['3.1-flash-lite-image','3.5-flash-lite-preview','9-flash-lite'].map(x=>({name:'models/gemini-'+x,supportedGenerationMethods:['generateContent']}))});
     if(!url.searchParams.get('pageToken'))return Response.json({models:[{name:'models/gemini-2.5-flash-lite',supportedGenerationMethods:['generateContent']}],nextPageToken:'p2'});
     return Response.json({models:[{name:'models/gemini-3.5-flash-lite',supportedGenerationMethods:['generateContent']}]});
    }
@@ -149,23 +154,27 @@ async function spawnNewsApp(t,mode){
     const body=JSON.parse(opts.body);
     log.genModels.push(model);
     log.thinkingLevels[model]=body.generationConfig?.thinkingConfig?.thinkingLevel||null;
+    if(process.env.MODE==='rate')return new Response('',{status:429});
     if(process.env.MODE==='all404'||(process.env.MODE==='fallback404'&&model==='models/gemini-3.5-flash-lite'))return new Response('',{status:404});
     const id=require('node:crypto').createHash('sha256').update(espnUrl).digest('hex');
     const text=JSON.stringify([{id,title:'לייקרס החתימו את הגארד ספנסר דינווידי',summary:'לפי דיווחים, הלייקרס הגיעו לסיכום עם הגארד.',category:'contract',importance:75}]);
     return Response.json({candidates:[{content:{parts:[{thought:true,text:'skip'},{text}]}}]});
    }
    if(route==='nba_news'){
+    if(opts.method==='GET')log.dbReads=(log.dbReads||0)+1;
     if(opts.method==='POST')savedNews.push(JSON.parse(opts.body));
     return Response.json(savedNews);
    }
-   if(route==='reserve_news_ai_request'){log.newsQuota++;return Response.json(true);}
+   if(route==='reserve_news_ai_request'){log.newsQuota++;return Response.json(process.env.MODE!=='quota');}
    if(route==='translation_cache'){log.transCacheHits++;return Response.json([]);}
    if(route==='reserve_translation_quota'){log.transQuota++;return Response.json(false);}
    return Response.json([]);
   };
   require('./app');
   process.on('message',async cmd=>{
-   if(cmd==='failEspn')log.espnNewsFail=true;
+   if(cmd==='failEspn'){log.espnNewsFail=true;offset+=121000;}
+   if(cmd==='expire')offset+=3600000;
+   if(cmd==='minute')offset+=60000;
    if(cmd==='news')await handlers.refreshNews52();
    if(cmd==='poll')await handlers.poll();
    await new Promise(resolve=>setImmediate(resolve));
@@ -202,6 +211,8 @@ test('Gemini 3.5 Flash Lite selection, pagination, 404 fallback, RSS resilience 
  await cmd('failEspn');
  const staleRes=await (await req('/api/arena/news-he')).json();
  assert.equal(staleRes.articles.length,1);
+ assert.equal(staleRes.stale,true);
+ assert.equal(staleRes.updatedAt,liveOk.updatedAt);
 
  // Injury translation quota exhaustion pauses further reserve_translation_quota RPC calls in the same cycle.
  const pollRes=await cmd('poll');
@@ -213,4 +224,60 @@ test('all Gemini models returning 404 surfaces model_unavailable state cleanly',
  await cmd('news');
  const src=await (await req('/api/arena/news-sources')).json();
  assert.equal(src.translation.state,'model_unavailable');
+});
+
+test('upstream failure crosses cache TTL and expires without a database copy',async t=>{
+ const {req,cmd}=await spawnNewsApp(t,'offline');
+ const get=()=>req('/api/arena/news-he');
+ const initial=await (await get()).json();
+ assert.equal(initial.articles.length,1);
+ await cmd('failEspn');
+ const stale=await (await get()).json();
+ assert.equal(stale.stale,true);
+ assert.equal(stale.updatedAt,initial.updatedAt);
+ await cmd('expire');
+ assert.equal((await get()).status,503);
+});
+
+test('new translation invalidates the shared read immediately',async t=>{
+ const {req,cmd}=await spawnNewsApp(t,'fallback404');
+ const get=async()=> (await (await req('/api/arena/news-he')).json()).articles[0];
+ assert.ok(!(await get()).titleHe);
+ await cmd('news');
+ assert.match((await get()).titleHe,/[א-ת]/);
+});
+
+for(const [mode,state,reservations,calls] of [
+ ['nontext','model_unavailable',0,0],['rate','rate_limit',1,1],['quota','quota',1,0]
+])test('news generation stops safely during '+mode,async t=>{
+ const {req,cmd}=await spawnNewsApp(t,mode);
+ await cmd('news');
+ const after=await cmd('news');
+ assert.equal(after.newsQuota,reservations);
+ assert.equal(after.genModels.length,calls);
+ assert.equal(after.savedCount,0);
+ const status=await (await req('/api/arena/news-sources')).json();
+ assert.equal(status.translation.state,state);
+});
+
+test('do not lose changed injury status, negation or score during news deduplication',()=>{
+ const now=Date.now();
+ for(const [a,b] of [['probable','questionable'],['expected to play','not expected to play'],['31 points','32 points']]){
+  const rows=[a,b].map((v,i)=>({source_id:String(i),original_title:'Boston Celtics starting point guard update '+v,published_at:new Date(now).toISOString()}));
+  assert.equal(news.translationQueue().select(rows,now).length,2);
+ }
+});
+
+test('malformed success does not evict a good edition or refresh its observation time',async t=>{
+ const {req,cmd}=await spawnNewsApp(t,'malformed');
+ const get=async()=> (await req('/api/arena/news-he')).json();
+ const initial=await get();
+ await cmd('minute');
+ await Promise.all([get(),get(),get()]);
+ assert.equal((await cmd('state')).dbReads,1);
+ await cmd('failEspn');
+ const next=await get();
+ assert.equal(next.stale,true);
+ assert.equal(next.updatedAt,initial.updatedAt);
+ assert.equal(next.articles[0].url,initial.articles[0].url);
 });

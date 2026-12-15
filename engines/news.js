@@ -130,6 +130,9 @@ function titleTokens(title){
 }
 
 function isNearDuplicate(aTitle,bTitle,aTime,bTime){
+ // Negation, availability and numerical updates must not disappear as duplicate reports.
+ const facts=t=>(String(t).toLowerCase().match(/\b(?:out|doubtful|questionable|probable|available|not|never|denies|ruled|play|miss|\d+(?:\.\d+)?)\b/g)||[]).sort().join(',');
+ if(facts(aTitle)!==facts(bTitle))return false;
  const ka=key(aTitle),kb=key(bTitle);
  if(!ka||!kb)return false;
  if(ka===kb)return true;
@@ -228,7 +231,7 @@ function normalizeModelName(name){
 
 function modelScore(name){
  const lower=name.toLowerCase();
- if(/embedding|imagen|veo|tts|audio|live|robotics|computer-use|aqa|bison|gecko/i.test(lower))return -1;
+ if(/embedding|image|veo|tts|audio|live|robotics|computer-use|aqa|bison|gecko/i.test(lower))return -1;
  if(!/flash.*lite/i.test(lower))return -1;
  const isStable=!/preview|exp|experimental/i.test(lower);
  if(lower==='models/gemini-3.5-flash-lite')return 100;
