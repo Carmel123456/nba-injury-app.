@@ -333,7 +333,9 @@ function injuryCards({injuries}){
  })}))};
 }
 app.get('/api/injury-source-status', (req,res)=>res.json(injurySources()));
-app.get('/api/injuries', (req, res) => {
+app.get('/api/injuries', async (req, res) => {
+  // Share one bounded cold-start wait while the optional report source retries.
+  if(!cache&&initialReport)await initialReport;
   if (!cache) return res.status(503).json({ error: 'report not loaded yet' });
   const cards=req.query.view==='cards';
   const source=cards?(cache.cards??=injuryCards(cache.raw)):cache.raw;
@@ -416,7 +418,11 @@ app.get('/icon-192.png', sendFile('icon-192.png'));
 app.get('/icon-512.png', sendFile('icon-512.png'));
 
 async function pollLoop() { const start=Date.now(); await poll(); setTimeout(pollLoop, Math.max(1000,POLL_MS-(Date.now()-start))); }
-if(!demo)pollLoop();
+let initialReport=null;
+if(!demo){
+  initialReport=Promise.race([pollLoop(),new Promise(resolve=>setTimeout(resolve,1000))])
+    .finally(()=>{initialReport=null;});
+}
 app.listen(PORT, () => console.log('Listening on port ' + PORT));
 
 /* ---------- season averages ---------- */
@@ -1324,7 +1330,7 @@ const NEWS_SYSTEM_PROMPT=[
  'importance is an integer 0-100 measuring editorial significance, not celebrity alone.',
  'is_breaking is true only for a newly reported consequential event, never speculation.'
 ].join(' ');
-async function json52(url,options={}){const r=await fetch(url,{...options,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('HTTP '+r.status);return JSON.parse(await boundedBody(r,4000000));}
+async function json52(url,options={}){const r=await fetch(url,{...options,signal:AbortSignal.timeout(20000)});if(!r.ok){await r.body?.cancel();throw Error('HTTP '+r.status);}return JSON.parse(await boundedBody(r,4000000));}
 function pruneFailedModels52(now=Date.now()){
  for(const [k,until] of failedModels52)if(until<=now)failedModels52.delete(k);
  while(failedModels52.size>50)failedModels52.delete(failedModels52.keys().next().value);
@@ -1398,7 +1404,7 @@ function safeNews52(url){
   const u=new URL(url);
   if(u.protocol!=='https:'||u.username||u.password||u.port)return false;
   if(!arenaNewsHosts52.some(h=>u.hostname===h||u.hostname==='www.'+h))return false;
-  if(u.hostname==='x.com')return arenaReporters52.some(h=>u.pathname.toLowerCase().startsWith('/'+h.toLowerCase()+'/status/'));
+  if(u.hostname==='x.com'||u.hostname==='www.x.com')return arenaReporters52.some(h=>u.pathname.toLowerCase().startsWith('/'+h.toLowerCase()+'/status/'));
   if(/(?:^|\.)espn\.com$/i.test(u.hostname)&&/\/(?:video|betting|chalk|fantasy|espnplus)\//i.test(u.pathname))return false;
   return true;
  }catch{return false;}
@@ -1519,15 +1525,21 @@ getRoute('/api/arena/news-he',async(req,res)=>{
     dbUrl&&dbKey?readSavedNews():Promise.resolve([]),
     centerFetch('news52:espn',arenaBase+'news?limit=30',120000)
   ]);
-  if(live.status==='fulfilled'&&Array.isArray(live.value?.articles)){
+  const validLive=live.status==='fulfilled'&&Array.isArray(live.value?.articles)&&
+    live.value.articles.some(x=>typeof x?.headline==='string'&&x.headline.trim()&&safeNews52(x.links?.web?.href)&&Number.isFinite(Date.parse(x.published)));
+  if(validLive){
     lastGoodLiveNews52={value:live.value,time:centerCache.get('news52:espn')?.time||Date.now()};
   }
-  const liveArticles=live.status==='fulfilled'?live.value?.articles:lastGoodLiveNews52?.value?.articles;
-  const staleLive=live.status==='rejected'&&Boolean(lastGoodLiveNews52);
+  if(lastGoodLiveNews52&&Date.now()-lastGoodLiveNews52.time>3600000)lastGoodLiveNews52=null;
+  const liveArticles=lastGoodLiveNews52?.value?.articles;
+  const staleLive=!validLive;
   const articles=new Map();
   const safe=safeNews52;
   for(const x of Array.isArray(saved.value)?saved.value:[]){
-    if(!x||!safe(x.original_url))continue;
+    if(!x||!safe(x.original_url)||!Number.isFinite(Date.parse(x.published_at))||
+       typeof x.original_title!=='string'||!x.original_title.trim()||
+       (x.hebrew_title!=null&&typeof x.hebrew_title!=='string')||
+       (x.hebrew_summary!=null&&typeof x.hebrew_summary!=='string'))continue;
     const url=newsroom.canonicalUrl(x.original_url)||x.original_url.split('?')[0];
     const mapKey=newsroom.storyKeyUrl(url)||url;
     articles.set(mapKey,{url,source:x.source_name,originalTitle:x.original_title,reporter:x.reporter,titleHe:x.hebrew_title,descriptionHe:x.hebrew_summary,image:x.image_url,published:x.published_at||'',category:x.category,isBreaking:x.is_breaking===true});
@@ -1544,8 +1556,8 @@ getRoute('/api/arena/news-he',async(req,res)=>{
     const image=(Array.isArray(x.images)?x.images:[]).filter(i=>typeof i?.url==='string'&&/^https:\/\/(?:[a-z0-9-]+\.)*(?:espncdn\.com|espn\.com)\//i.test(i.url)).sort((a,b)=>(Number(b.width)||0)-(Number(a.width)||0))[0]?.url;
     articles.set(mapKey,{...original,...prev,image:image||prev?.image||null,teams:tags('team'),players:tags('athlete'),topics:tags('topic')});
   }
-  if(!articles.size&&live.status==='rejected')return res.status(503).json({error:'News unavailable'});
-  sendNews(req,res,{digest:digest?.day===scheduleDay(0)?digest:null,articles:newsroom.editorial(newsroom.dedupe([...articles.values()],safe,Date.now()).filter(a=>a.category!=='low_priority')).sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)),updatedAt:centerCache.get('news52:espn')?.time||lastGoodLiveNews52?.time,stale:staleLive||undefined});
+  if(!articles.size&&!validLive)return res.status(503).json({error:'News unavailable'});
+  sendNews(req,res,{digest:digest?.day===scheduleDay(0)?digest:null,articles:newsroom.editorial(newsroom.dedupe([...articles.values()],safe,Date.now()).filter(a=>a.category!=='low_priority')).sort((a,b)=>Date.parse(b.published)-Date.parse(a.published)),updatedAt:lastGoodLiveNews52?.time,stale:staleLive||undefined});
 });
 /* NBA official league leaders fallback, no fabricated rankings */
 let leaders52=null, leadersTask60=null;

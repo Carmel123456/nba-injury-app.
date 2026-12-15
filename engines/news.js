@@ -245,7 +245,7 @@ function rankFlashLiteModels(models,blocked=new Set()){
  const ranked=[];
  const seen=new Set();
  for(const item of Array.isArray(models)?models:[]){
-  if(!item||!item.supportedGenerationMethods?.includes('generateContent'))continue;
+  if(!Array.isArray(item?.supportedGenerationMethods)||!item.supportedGenerationMethods.includes('generateContent'))continue;
   if(item.state==='DEPRECATED'||/deprecated/i.test(item.description||''))continue;
   const name=normalizeModelName(item.name);
   if(!name||seen.has(name)||blocked.has(name))continue;

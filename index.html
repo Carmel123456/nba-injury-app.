@@ -3298,7 +3298,7 @@ function newsView(d){
     const name=knownPlayers[k.split('|').at(-1)]?.name;
     return favorites[k]&&name&&(a.players?.includes(name)||a.originalTitle?.toLowerCase().includes(name.toLowerCase()));
   });
- cc.innerHTML=(d.digest?'<section class="arena5-card"><h3>'+bi('סיכום יומי','Daily digest')+' · Gemini</h3><p>'+esc(d.digest.text)+'</p></section>':'')+
+ cc.innerHTML=(d.stale?'<p role="status" class="feedNote">'+bi('מקור החדשות אינו זמין. מוצגות כתבות שמורות.','News feed unavailable. Showing saved articles.')+'</p>':'')+(d.digest?'<section class="arena5-card"><h3>'+bi('סיכום יומי','Daily digest')+' · Gemini</h3><p>'+esc(d.digest.text)+'</p></section>':'')+
   '<div class="wireHead"><strong>'+bi('עדכונים מהליגה','League updates')+'</strong><button class="btn" id="watchNews" aria-pressed="false">★ '+bi('שלי','Following')+'</button></div>'+
   '<div class="archive wireFilters"><input type="search" id="wireSearch" placeholder="'+bi('חיפוש בכותרות ובתקצירים','Search the feed')+'">'+options('category',bi('כל הנושאים','Categories'),x=>topics[x]||x)+options('teams',bi('קבוצות','Teams'),x=>teamName(canonicalTeam(x)))+options('players',bi('שחקנים','Players'),x=>x)+options('topics',bi('תגיות','Tags'),x=>x)+'</div><div id="stories" class="wireList"></div>';
  const draw=()=>{
