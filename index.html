@@ -3766,7 +3766,10 @@ for(const dialog of document.querySelectorAll('dialog')){
     if(e.target===dialog&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close();
   });
   dialog.addEventListener('close',()=>{
-    if(!dialog.open&&stack.at(-1)?.dialog===dialog&&window.history.state?.arena===dialog.id)window.history.back();
+    const item=stack.at(-1);
+    if(dialog.open||item?.dialog!==dialog||window.history.state?.arena!==dialog.id||item.pendingBack)return;
+    if(dialog===cd)item.pendingBack=true;
+    window.history.back();
   });
 }
 window.addEventListener('popstate',e=>{
@@ -3780,6 +3783,12 @@ window.addEventListener('popstate',e=>{
       }
       scrollTo(0,e.state.y);
     }
+    return;
+  }
+  // A profile or game can reopen between close and the asynchronous history event.
+  if(item.pendingBack&&item.dialog.open){
+    stack.push({dialog:item.dialog,y:scrollY});
+    window.history.pushState({arena:item.dialog.id},'');
     return;
   }
   if(item.dialog.open)item.dialog.close();
