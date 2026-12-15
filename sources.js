@@ -6,75 +6,123 @@ function validDay(day, today) {
     day >= (Number(today.slice(0,4))-(today.slice(5,7)<'09'?1:0))+'-09-01' &&
     Date.parse(day)<=Date.parse(today)+6*86400000 && new Date(day).toISOString().startsWith(day);
 }
-function parseReport(text, teams, day) {
-  const rows=new Map();
-  let team='', date='';
-  for(let line of text.split('\n')){
-    const stamp=line.match(/^(\d\d)\/(\d\d)\/(\d{4}) /);
-    if(stamp) date=stamp[3]+'-'+stamp[1]+'-'+stamp[2];
-    if(/\b[A-Z]{2,3}@[A-Z]{2,3}\b/.test(line)) team='';
-    const found=teams.find(t=>line.includes(t+' '));
-    if(found){team=found;line=line.slice(line.indexOf(team)+team.length).trim();}
-    if(!team||date!==day)continue;
-    const m=line.match(/^([^,]+), (.+?) (Out|Doubtful|Questionable|Probable|Available)(?: |$)/);
-    if(!m)continue;
-    const key=norm(team)+'/'+norm(m[2]+m[1]);
-    rows.set(key,rows.has(key)?null:m[3]);
-  }
-  return rows;
+function parseReport(text,teams,day,details=new Map()){
+ const rows=new Map();
+ let team='',date='';
+ for(let line of text.split('\n')){
+  line=line.trim().replace(/\s+/g,' ');
+  const stamp=line.match(/^(\d\d)\/(\d\d)\/(\d{4}) /);
+  if(stamp){date=stamp[3]+'-'+stamp[1]+'-'+stamp[2];team='';}
+  if(/\b[A-Z]{2,3}@[A-Z]{2,3}\b/.test(line))team='';
+  const found=teams.find(t=>line.includes(t+' '));
+  if(found){team=found;line=line.slice(line.indexOf(team)+team.length).trim();}
+  if(!team||date!==day)continue;
+  const match=line.match(/^([^,]+), (.+?) (Out|Doubtful|Questionable|Probable|Available)(?: |$)/);
+  if(!match)continue;
+  const name=match[2]+' '+match[1],key=norm(team)+'/'+norm(name);
+  rows.set(key,rows.has(key)?null:match[3]);
+  details.set(key,{team:team.replace('Los Angeles Clippers','LA Clippers'),name});
+ }
+ return rows;
 }
 async function download(url,limit){
-  const r=await fetch(url,{signal:AbortSignal.timeout(8000),redirect:'error'});
-  if(!r.ok)throw Error('NBA '+r.status);
-  let size=0;const chunks=[];
-  for await(const chunk of r.body){
-    if((size+=chunk.length)>limit)throw Error('Oversized report');
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks);
+ const r=await fetch(url,{signal:AbortSignal.timeout(8000),redirect:'error'});
+ if(!r.ok)throw Error('http_'+r.status);
+ return require('./engines/data').boundedBody(r,limit);
 }
-let cached, retryAt=0;
+function easternTime(day,h,m,period){
+ const minute=(+h%12+(period==='PM'?12:0))*60+Number(m);
+ const wall=Date.parse(day+'T00:00Z')+minute*60000;
+ const fmt=new Intl.DateTimeFormat('en-GB',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ for(const offset of [4,5]){
+  const time=wall+offset*3600000;
+  if(Number.isFinite(time)&&east(time)===day&&fmt.format(time)===String(Math.floor(minute/60)).padStart(2,'0')+':'+m)return time;
+ }
+ return NaN;
+}
+function reportLinks(html,now){
+ const pattern=/https:\/\/ak-static\.cms\.nba\.com\/referee\/injury\/Injury-Report_(\d{4}-\d\d-\d\d)_(0?[1-9]|1[0-2])_([0-5]\d)(AM|PM)\.pdf/g;
+ const urls=new Map();
+ for(const [url,day,h,m,period] of html.replaceAll('\\/','/').matchAll(pattern)){
+  const publishedAt=easternTime(day,h,m,period);
+  if(publishedAt<=now)urls.set(url,{url,day,publishedAt});
+ }
+ return [...urls.values()].sort((a,b)=>b.publishedAt-a.publishedAt);
+}
+async function extractReport(data,entry,teams){
+ if(data.toString('ascii',0,5)!=='%PDF-')throw Error('invalid_pdf');
+ const {PDFParse}=require('pdf-parse');
+ const parser=new PDFParse({data});
+ try{
+  const {text}=await parser.getText();
+  const header=/Injury Report:\s*(\d\d)\/(\d\d)\/(\d{2})\s+(\d{1,2}):([0-5]\d)\s*(AM|PM)/.exec(text);
+  if(!header||easternTime('20'+header[3]+'-'+header[1]+'-'+header[2],...header.slice(4))!==entry.publishedAt)throw Error('timestamp_mismatch');
+  const details=new Map(),rows=parseReport(text,[...teams,'Los Angeles Clippers'],entry.day,details);
+  if(!rows.size&&!/NOT YET SUBMITTED/i.test(text))throw Error('no_rows');
+  return {...entry,rows,details,state:rows.size?'ready':'pending'};
+ }finally{await parser.destroy();}
+}
+let cached;
 async function official(teams){
-  const day=east(new Date());
-  if(Date.now()<retryAt)return cached?.day===day?cached:null;
-  retryAt=Date.now()+60000;
+ const now=Date.now(),day=east(now);
+ let stage='index';
+ try{
   const page=await download('https://www.nba.com/players/injury-report',3000000);
-  const links=page.toString().match(/https:\/\/ak-static\.cms\.nba\.com\/referee\/injury\/Injury-Report_\d{4}-\d\d-\d\d_\d\d_\d\d[AP]M\.pdf/g)||[];
-  const stamp=new Intl.DateTimeFormat('en-GB',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit'}).format(new Date()).split(':').map(Number);
-  const minutes=url=>{const [,h,m,p]=url.match(/_(\d\d)_(\d\d)([AP])M/);return (h%12+(p==='P'?12:0))*60+Number(m);};
-  const now=stamp[0]*60+stamp[1];
-  const url=links.filter(x=>x.includes('_'+day+'_')&&minutes(x)<=now&&now-minutes(x)<120).sort((a,b)=>minutes(b)-minutes(a))[0];
-  if(!url)return cached=null;
-  if(cached?.url===url)return cached;
-  const data=await download(url,5000000);
-  if(!data.toString('ascii',0,5).startsWith('%PDF-'))throw Error('Invalid PDF');
-  const {PDFParse}=require('pdf-parse');
-  const parser=new PDFParse({data});
-  try{
-    const {text}=await parser.getText();
-    const [y,m,d]=day.split('-');
-    if(!text.startsWith('Injury Report: '+m+'/'+d+'/'+y.slice(2)))throw Error('Wrong date');
-    const rows=parseReport(text,[...teams,'Los Angeles Clippers'],day);
-    if(!rows.size)throw Error('No parsed official injury rows');
-    return cached={rows,url,day,checkedAt:Date.now()};
-  }finally{await parser.destroy();}
+  const links=reportLinks(page.toString(),now);
+  const entry=links.find(x=>x.day===day);
+  if(!entry)throw Error(links.length||/Injury-Report_\d{4}-|not yet (submitted|published)/i.test(page.toString())?'pending':'no_links');
+  if(now-entry.publishedAt>7200000)throw Error('expired');
+  if(cached?.publishedAt>=entry.publishedAt)return {...cached,checkedAt:now};
+  stage='pdf';
+  const data=await download(entry.url,5000000);
+  stage='parse';
+  cached=await extractReport(data,entry,teams);
+  return {...cached,checkedAt:now};
+ }catch(err){
+  const state=['expired','pending','no_links','timestamp_mismatch','invalid_pdf','no_rows'].includes(err.message)?err.message:stage+'_error';
+  const usable=cached?.day===day&&now-cached.publishedAt<=7200000;
+  return {...(usable?cached:{rows:new Map()}),state,checkedAt:now,cached:usable};
+ }
 }
-function combine(raw,report){
-  const seen=new Set();
-  for(const t of raw.injuries){
-    t.injuries=(t.injuries||[]).filter(i=>{
-      const a=i.athlete||{},name=a.displayName||a.fullName;
-      if(!name)return false;
-      const key=norm(t.displayName)+'/'+norm(name);
-      const id=a.id||key;
-      if(seen.has(id))return false;
-      seen.add(id);
-      const status=report?.rows.get(key);
-      if(status){i.status=status;i.report=report.url;}
-      return true;
-    });
+function combine(raw,report,players=[]){
+ const seen=new Set(),names=new Map(),directory=new Map();
+ const keyFor=(team,name)=>norm(team)+'/'+norm(name);
+ for(const p of players){
+  if(!p.team||!p.name||!/^\d+$/.test(p.id))continue;
+  const k=keyFor(p.team,p.name);
+  directory.set(k,directory.has(k)?null:p);
+ }
+ for(const t of raw.injuries){
+  t.injuries=(t.injuries||[]).filter(i=>{
+   const a=i.athlete||{},name=a.displayName||a.fullName;
+   if(!name)return false;
+   const k=keyFor(t.displayName,name),id=String(a.id||k);
+   if(seen.has(id))return false;
+   seen.add(id);
+   names.set(k,names.has(k)?null:i);
+   return true;
+  });
+ }
+ let added=0,matched=0,skipped=0;
+ for(const [key,status] of report?.rows||[]){
+  const entry=names.get(key),p=directory.get(key);
+  if(!status||entry===null||p===null){skipped++;continue;}
+  if(entry){
+   if((p&&entry.athlete.id&&String(p.id)!==String(entry.athlete.id))||Date.parse(entry.date)>report.publishedAt){skipped++;continue;}
+   entry.status=status;entry.report=report.url;entry.reportAt=report.publishedAt;matched++;
+  }else if(status!=='Available'&&report.details?.has(key)){
+   const {team,name}=report.details.get(key);
+   if(p&&seen.has(String(p.id))){skipped++;continue;}
+   let group=raw.injuries.find(t=>norm(t.displayName)===norm(team));
+   if(!group){group={displayName:team,injuries:[]};raw.injuries.push(group);}
+   // Never substitute an NBA identifier for an ESPN identifier.
+   group.injuries.push({id:'official:'+key,athlete:{id:p?.id,displayName:name,position:{abbreviation:p?.position}},
+    status,report:report.url,reportAt:report.publishedAt,details:{},officialOnly:true});
+   added++;
   }
-  return raw;
+ }
+ if(report)report.counts={added,matched,skipped};
+ return raw;
 }
 function leaders(d){
   const labels={PTS:'נקודות',AST:'אסיסטים',REB:'ריבאונדים',STL:'חטיפות',BLK:'חסימות',PER:'יעילות שחקן', 'FG%':'אחוז מהשדה','3P%':'אחוז לשלוש','FT%':'אחוז מהקו',MPG:'דקות'};
@@ -87,7 +135,7 @@ function leaders(d){
   if(!categories.length)throw Error('No leaders');
   return {categories,source:'ESPN',season:d.requestedSeason?.displayName||d.currentSeason?.displayName,partial:categories.length<5};
 }
-module.exports={validDay,official,parseReport,combine,leaders};
+module.exports={validDay,official,reportLinks,extractReport,parseReport,combine,leaders};
 
 function quiet(p,clock){
   if(!p?.quiet)return false;

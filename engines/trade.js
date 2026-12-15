@@ -1,11 +1,15 @@
 'use strict';
 // Versioned screen using the simulator's 2026/27 assumptions. Exceptions need review.
-function matchSalary({year,out,inc,apron,cap,count}){
+function matchSalary({year,out,inc,apron,cap,count,room=cap-apron}){
  const review={state:'unknown',limit:null,fullCbaValidated:false};
  if(year!==2027||![out,inc,apron,cap,count].every(x=>Number.isSafeInteger(x)&&x>=0)||!cap||!apron)return review;
  const first=209015000,second=221686000;
- const band=out<=7500000?2*out+250000:out<=29000000?out+7500000:Math.floor(1.25*out+250000);
- const limit=apron>=first?out:Math.max(out+Math.max(0,cap-apron),Math.min(band,out+first-apron));
+ // NBPA CBA Art VII §6(j)(1)(iv)-(v), §6(j)(3). No tax-line haircut.
+ if(!Number.isSafeInteger(room))return review;
+ const indexed=Math.floor(7500000*cap/136021000);
+ const expanded=Math.max(Math.min(2*out+250000,out+indexed),Math.floor(1.25*out+250000));
+ const roomLimit=room>0?out+room+250000:0;
+ const limit=apron>=first?out:Math.min(out+first-apron,Math.max(roomLimit,out?expanded:0));
  const aggregation=apron>=second&&count>1&&inc>0;
  return {...review,limit,aggregation,state:inc>limit?'fail':aggregation?'unknown':'pass'};
 }
@@ -73,14 +77,15 @@ function evaluate({sheet,out,inc,leaving,incoming,asOf,year}){
   return {state:'unknown',limit:null,blocked,review:['missing'],fullCbaValidated:false};
  const {apron,first,second,tax,taxTotal,cap,hardCap,standard,room}=sheet.rules;
  const after=apron-out+inc;
- const base=matchSalary({year,out,inc,apron,cap,count:leaving.length});
+ const base=matchSalary({year,out,inc,apron,cap,room,count:leaving.length});
  if(base.limit==null||![first,second,tax,taxTotal,room,standard].every(Number.isFinite))
   return {...base,state:'unknown',review:['missing'],blocked};
  for(const [list,total] of [[leaving,out],[incoming,inc]]){
   if(list.some(p=>!Number.isSafeInteger(p?.salary))||list.reduce((s,p)=>s+p.salary,0)!==total)review.push('missing');
  }
- let limit=base.limit;
- if(apron<first&&taxTotal-out+inc>tax)limit=Math.min(limit,Math.max(out+Math.max(0,room),Math.floor(1.25*out+250000)));
+ const limit=base.limit;
+ if(room>0&&inc>out&&inc<=out+room+250000)review.push('room');
+ if(after<=first&&inc>out+250000&&inc>out+Math.max(room,0)+250000)review.push('expanded');
  if(hardCap==='1st Apron'&&after>first||hardCap==='2nd Apron'&&after>second)blocked.push('hardCap');
  if(after>first&&inc>out)blocked.push('first');
  if(Math.max(apron,after)>=second&&leaving.length>1&&incoming.length){

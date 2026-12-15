@@ -51,3 +51,37 @@ html body #center-dialog .menuList.officeLinks button:hover,.clubGrid button:hov
  .dealBoardTeam{padding:22px}
  .dealPlayer{padding-block:10px}
 }
+.pulse,.wireHead,.claim{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#front .pulse{width:100%;color:var(--ink);background:var(--surface);padding:12px 16px;border:1px solid var(--line);border-radius:12px;text-align:start}
+.pulse strong,.wireHead strong{margin-inline-end:auto}
+.pulse bdi,.claim span,.wireItem small,.wireItem footer,.sourceStrip small{font-size:13px;color:var(--muted)}
+.pulse strong::before{content:'+';display:inline-grid;place-items:center;margin-inline-end:9px;color:#fff;background:#c52640;width:19px;height:19px;border-radius:5px}
+.sourceStrip{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:10px}
+.sourceStrip div{display:grid;gap:4px;background:var(--raised);border-radius:12px;padding:14px;border-inline-start:3px solid var(--blue)}
+.sourceStrip bdi{font-size:14px;font-variant-numeric:tabular-nums}
+.claim{gap:8px;border-bottom:1px solid var(--line);padding-bottom:9px}
+.claim span:last-child{margin-inline-start:auto}
+.claim .team-logo{width:30px;height:30px}
+.wireHead,.wireFilters,.wireList{max-width:970px;margin-inline:auto}
+.wireHead{font-size:24px;margin-bottom:18px}
+.wireFilters input{min-height:44px;min-width:145px;flex:1;background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding-inline:12px}
+.wireItem{display:flex;justify-content:space-between;align-items:center;padding:20px 0;border-bottom:1px solid var(--line);gap:16px}
+.wireItem>div{min-width:0;overflow-wrap:anywhere}
+.wireItem img{width:clamp(95px,22%,190px);aspect-ratio:1.35;object-fit:cover;object-position:center top;border-radius:11px}
+.wireItem small b{color:var(--blue)}
+.wireItem h3{font-size:clamp(18px,2vw,23px);line-height:1.25;margin:7px 0}
+#center-dialog .wireItem h3 a{color:var(--ink);text-decoration:none}
+#center-dialog .wireItem h3 a:hover{text-decoration:underline}
+.wireItem p{line-height:1.55;margin:6px 0}
+html body #center-dialog :is(.followClub,#watchNews)[aria-pressed=true]{background:#b42037;color:white}
+@media(max-width:620px){
+ .wireFilters select{flex:1 1 44%;min-width:0}
+ .wireFilters input{flex-basis:100%}
+ .wireItem{align-items:start;gap:10px}
+ .wireItem img{aspect-ratio:.84}
+ .wireItem p{font-size:14px}
+ #front .pulse{gap:7px;padding:10px;font-size:13px}
+ .pulse bdi{margin-inline-start:auto}
+ .sourceStrip div{padding:10px}
+ .sourceStrip bdi{font-size:12px}
+}
