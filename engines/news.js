@@ -48,10 +48,10 @@ function editorial(rows){
   if(prev&&(prev.titleHe||!row.titleHe))continue;
   const topic=category(title);
   stories.set(k,{...row,category:topic==='news'?row.category||topic:topic,
-   attribution:/rumou?r|could|may |might|reportedly|sources:|in talks|שמוע|עשוי/i.test(title)?'rumor':
-    row.source==='NBA.com'&&/^https:\/\/(www\.)?nba\.com\/news\//.test(row.url)?'league':'report'});
+   attribution:/\b(?:rumou?rs?|could|may|might|in talks)\b|שמוע|עשוי/i.test(title)?'rumor':
+    row.source==='NBA.com'&&/official statement|press release|league announces|NBA announces/i.test(title)&&/^https:\/\/(www\.)?nba\.com\/news\//.test(row.url)?'league':'report'});
  }
- return [...stories.values()];
+ return [...stories.values()].map(row=>({...row,isBreaking:row.isBreaking===true&&row.attribution!=='rumor'}));
 }
 function translationQueue(){
  const retries=new Map();

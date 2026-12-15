@@ -24,7 +24,7 @@ async function start(t,mode){
  };
  const log={sent:[],patches:0,reserved:0,translations:0,writes:[],history:[],queries:[]};
  const keys={p256dh:'a'.repeat(87),auth:'b'.repeat(22)};
- const sub={endpoint:'https://fcm.googleapis.com/test',keys,frequency:'instant',notification_mode:'favorites',favorite_players:['1'],event_types:['chg']};
+ const sub={endpoint:'https://fcm.googleapis.com/test',keys,frequency:'instant',notification_mode:'favorites',favorite_players:['1'],event_types:process.env.MODE==='multi'?['chg','date','medical']:['chg']};
  require('web-push').sendNotification=async(s,body)=>{
    if(s.endpoint.endsWith('expired'))throw {statusCode:410};
    log.sent.push(JSON.parse(body));
@@ -48,9 +48,18 @@ async function start(t,mode){
      return Response.json({candidates:[{content:{parts:[{text}]}}]});
    }
    if(route==='scoreboard')return Response.json({events:[]});
+   if(route==='overview'){
+    log.overviews=(log.overviews||0)+1;
+    return Response.json({statistics:{labels:['PTS'],splits:[{name:'Regular Season',stats:['12.0']}]}});
+   }
    if(route==='injuries'){
+     if(process.env.MODE==='truncate'&&phase==='first'){
+       const injuries=Array.from({length:25},(_,i)=>({athlete:{id:String(i+1),displayName:'Example '+i},status:'Out'}));
+       return Response.json({injuries:[{displayName:'Boston Celtics',injuries}]});
+     }
      if(phase==='offline')throw Error('offline');
      const row={athlete:{id:'1',displayName:'Example'},status:phase==='first'?'Out':'Questionable'};
+     if(phase==='several'){row.details={returnDate:'2027-01-10'};row.longComment='Update';}
      if(phase==='partial')delete row.status;
      if(phase==='fallback'){delete row.status;row.type={description:'Questionable'};}
      return Response.json({injuries:[{displayName:'Boston Celtics',injuries:[row]}]});
@@ -61,6 +70,7 @@ async function start(t,mode){
    }
    if(url.hostname!=='fixture.supabase.co')throw Error('network disabled');
    if(route==='nba_news'){
+     if(!opts.method||opts.method==='GET')log.reads=(log.reads||0)+1;
      if(opts.method==='POST')savedNews.push(JSON.parse(opts.body));
      return Response.json(savedNews);
    }
@@ -198,4 +208,39 @@ for(const mode of ['news','newsDenied'])test('news workflow with simulated persi
  assert.equal(d.articles.length,1);
  assert.equal(d.articles[0].titleHe||null,mode==='news'?'כותרת לבדיקה':null);
  assert.equal(state.translation.state,mode==='news'?'ready':'quota');
+});
+test('averages filter is restricted to the injury roster and coalesces concurrent clients',async t=>{
+ const {cmd,request}=await start(t,'normal');
+ const base='/api/player-stats?ids=';
+ assert.equal((await request(base+'1,2,x')).status,400);
+ assert.equal((await request(base+Array(13).fill('1').join(','))).status,400);
+ const results=await Promise.all(Array.from({length:6},async()=> (await request(base+'1,200')).json()));
+ for(const x of results){
+  assert.deepEqual(Object.keys(x),['1']);
+  assert.equal(x['1'].PTS,'12.0');
+ }
+ assert.equal((await cmd('state')).overviews,1);
+});
+test('partial league payload cannot trigger mass removals on repeated polls',async t=>{
+ const {cmd,request}=await start(t,'truncate');
+ await cmd('small');await cmd('small');
+ const d=await (await request('/api/injuries')).json();
+ assert.equal(d.stale,true);assert.equal(d.injuries[0].injuries.length,25);
+ assert.equal((await cmd('state')).sent.length,0);
+});
+test('news reads share a database request and an insert invalidates its cached result',async t=>{
+ const {cmd,request}=await start(t,'news');
+ const get=async()=> (await request('/api/arena/news-he')).json();
+ await Promise.all(Array.from({length:8},get));
+ assert.equal((await cmd('state')).reads,1);
+ await cmd('news');
+ assert.equal((await get()).articles[0].titleHe,'כותרת לבדיקה');
+});
+test('multiple selected updates for the same player produce one push',async t=>{
+ const {cmd}=await start(t,'multi');
+ const result=await cmd('several');
+ assert.equal(result.sent.length,1);
+ assert.equal(result.sent[0].player,'1');assert.match(result.sent[0].title,/NBA ARENA/);
+ assert.match(result.sent[0].body,/2027-01-10/);
+ assert.match(result.sent[0].body,/עדכון רפואי/);
 });

@@ -39,7 +39,7 @@ test('translation cooldown, age ceiling, duplicates and priority',()=>{
 });
 test('push and notification click use safe destinations with and without a window',async()=>{
  const events={},sent=[],opened=[];
- const self={addEventListener:(k,v)=>events[k]=v,registration:{showNotification:(t,n)=>sent.push(n)},clients:{matchAll:async()=>[],openWindow:url=>opened.push(url)}};
+ const self={addEventListener:(k,v)=>events[k]=v,registration:{showNotification:async(t,n)=>sent.push(n)},clients:{matchAll:async()=>[],openWindow:url=>opened.push(url)}};
  require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('./sw.js'),'utf8'),{self});
  let pending;
  const waitUntil=p=>pending=p;
@@ -61,4 +61,31 @@ test('publication time is distinct from observation and a newer PDF link alone i
  assert.equal(log.history('1').length,1);
  assert.equal(log.history('1')[0].effectiveAt,new Date(1000).toISOString());
  assert.equal(log.history('1')[0].observedAt,new Date(2000).toISOString());
+});
+test('an attributed rumor cannot become breaking news, or a league feature an official statement',()=>{
+ const stories=news.editorial([
+  {originalTitle:'Player could move to another team',isBreaking:true,url:'a'},
+  {originalTitle:'Season preview',url:'https://www.nba.com/news/preview',source:'NBA.com'},
+  {originalTitle:'NBA announces schedule',url:'https://www.nba.com/news/schedule',source:'NBA.com'}
+ ]);
+ assert.deepEqual(stories.map(x=>x.attribution),['rumor','report','league']);
+ assert.equal(stories[0].isBreaking,false);
+});
+test('report preserves only explicit absence categories, with no guessed severity',()=>{
+ const details=new Map();
+ const rows=require('./sources').parseReport('12/15/2026 07:00 (ET) BOS@CLE Boston Celtics Test, A Out Personal Reasons\nOther, B Questionable Unknown',['Boston Celtics'],'2026-12-15',details);
+ assert.equal(rows.size,2);
+ assert.equal(details.get('bostonceltics/atest').category,'Personal Reasons');
+ assert.equal(details.get('bostonceltics/bother').category,undefined);
+});
+test('report diagnostics expose status code without returning remote error text',async t=>{
+ t.mock.method(global,'fetch',async()=>new Response('private upstream response',{status:403}));
+ const result=await require('./sources').official([]);
+ assert.equal(result.http,403);assert.equal(result.state,'index_error');
+ assert.doesNotMatch(JSON.stringify(result),/private upstream response/);
+});
+test('mismatched threshold edition cannot clear a salary screen',()=>{
+ const rules={cap:164961000,first:209015000,second:221686000,tax:200000000,room:0,taxTotal:170000000,standard:15,apron:170000000};
+ const result=require('./engines/trade').evaluate({sheet:{rules},year:2027,asOf:'2026-12-15',out:100,inc:100,leaving:[{salary:100}],incoming:[{salary:100}]});
+ assert.equal(result.state,'unknown');assert.equal(result.limit,null);
 });
