@@ -1155,14 +1155,22 @@ function enrichBox(labels,values){
   const pts=statNumber(s.PTS),ast=statNumber(s.AST),to=statNumber(s.TO);
   return {...s,FGM:fgm,FGA:fga,FG_PCT:ratio(fgm,fga),FG3M:pm,FG3A:pa,FG3_PCT:ratio(pm,pa),FTM:ftm,FTA:fta,FT_PCT:ratio(ftm,fta),EFG_PCT:fgm!=null&&pm!=null?ratio(fgm+0.5*pm,fga):null,TS_PCT:fga!=null&&fta!=null?ratio(pts,2*(fga+0.44*fta)):null,AST_TO:ratio(ast,to,1)};
 }
+const {list:courtList}=require('./editorial/court-model');
+const sendGame=publicFeed(),sendProfile=publicFeed(),sendTeam=publicFeed(),sendSchedule=publicFeed();
 getRoute('/api/boxscore/:id',async(req,res)=>{
   const id=req.params.id;
   if(!/^\d{1,20}$/.test(id))return res.status(400).json({error:'Invalid game ID'});
+  const prior=centerCache.get('game:'+id);
+  const finished=prior?.data?.header?.competitions?.[0]?.status?.type?.completed;
   try{
-    const j=await centerFetch('game:'+id,'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event='+id,30000);
-    if(!j.header&&!j.boxscore)throw new Error('Missing game');
+    const j=await centerFetch('game:'+id,'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event='+id,finished?600000:15000);
+    const comp=j?.header?.competitions?.[0];
+    if((!comp&&!j?.boxscore)||(j.header?.id&&String(j.header.id)!==id)||(comp?.id&&String(comp.id)!==id)){
+      centerCache.delete('game:'+id);
+      throw Error('Invalid game');
+    }
     const box=j.boxscore||{};
-    const players=(box.players||[]).map(t=>({team:t.team,groups:(t.statistics||[]).map(g=>({labels:g.labels||[],names:g.names||[],players:(g.athletes||[]).map(p=>({athlete:p.athlete,starter:p.starter,didNotPlay:p.didNotPlay,reason:p.reason||'',stats:p.didNotPlay?null:enrichBox(g.labels||[],p.stats||[])})),totals:enrichBox(g.labels||[],g.totals||[])}))}));
+    const players=courtList(box.players).map(t=>({team:t.team,groups:courtList(t.statistics).map(g=>({labels:Array.isArray(g.labels)?g.labels:[],names:g.names||[],players:courtList(g.athletes).map(p=>({athlete:p.athlete,starter:p.starter,didNotPlay:p.didNotPlay,reason:p.reason||'',stats:p.didNotPlay?null:enrichBox(Array.isArray(g.labels)?g.labels:[],p.stats||[])})),totals:enrichBox(Array.isArray(g.labels)?g.labels:[],g.totals||[])}))}));
     const completed=j.header?.competitions?.[0]?.status?.type?.completed===true;
     const engineStats=require("./engines/stats");
     if(licensedResults)for(const team of players)for(const group of team.groups)for(const p of group.players){
@@ -1170,8 +1178,7 @@ getRoute('/api/boxscore/:id',async(req,res)=>{
       playerHistory.record(p.athlete?.id,normalized);
       p.calculated=engineStats.aggregate([normalized]);
     }
-    res.set('Cache-Control','no-store');
-    res.json({id,flow:licensedResults?engineStats.scoreChanges(j.plays||[]):undefined,updatedAt:centerCache.get('game:'+id)?.time,header:j.header||null,teams:box.teams||[],players,leaders:j.leaders||[],plays:j.plays||[],gameInfo:j.gameInfo||null,videos:(j.videos||[]).map(v=>video54(v)).filter(Boolean),source:'ESPN'});
+    sendGame(req,res,{id,flow:licensedResults?engineStats.scoreChanges(courtList(j.plays)):undefined,updatedAt:centerCache.get('game:'+id)?.time,header:j.header||null,teams:courtList(box.teams).map(t=>({...t,statistics:courtList(t.statistics)})),players,leaders:j.leaders||[],plays:courtList(j.plays),gameInfo:j.gameInfo||null,videos:courtList(j.videos).map(v=>video54(v)).filter(Boolean),source:'ESPN'});
   }catch(e){console.error('Boxscore:',e.message);res.status(503).json({error:'Boxscore unavailable'});}
 });
 getRoute('/api/player-profile/:id',async(req,res)=>{
@@ -1179,10 +1186,13 @@ getRoute('/api/player-profile/:id',async(req,res)=>{
   if(!/^\d{1,20}$/.test(id))return res.status(400).json({error:'Invalid player ID'});
   try{
     const j=await centerFetch('player:'+id,'https://site.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/'+id+'/overview',120000);
+    if(j.athlete?.id&&String(j.athlete.id)!==id){
+      centerCache.delete('player:'+id);
+      throw Error('Invalid player');
+    }
     const s=j.statistics||{};
-    const splits=(s.splits||[]).map(row=>({...row,values:Object.fromEntries((s.labels||[]).map((l,i)=>[l,row.stats?.[i]??null]))}));
-    res.set('Cache-Control','no-store');
-    res.json({id,athlete:j.athlete||null,statistics:{...s,splits},gameLog:j.gameLog||null,source:'ESPN'});
+    const splits=courtList(s.splits).map(row=>({...row,values:Object.fromEntries((Array.isArray(s.labels)?s.labels:[]).map((l,i)=>[l,row.stats?.[i]??null]))}));
+    sendProfile(req,res,{id,updatedAt:centerCache.get('player:'+id)?.time,athlete:j.athlete||null,statistics:{...s,splits},gameLog:j.gameLog||null,source:'ESPN'});
   }catch(e){console.error('Player profile:',e.message);res.status(503).json({error:'Player profile unavailable'});}
 });
 
@@ -1190,7 +1200,28 @@ getRoute('/api/player-profile/:id',async(req,res)=>{
 const arenaBase='https://site.api.espn.com/apis/site/v2/sports/basketball/nba/';
 getRoute('/api/arena/standings',async(req,res)=>{try{const standings=await centerFetch('arena:standings','https://site.api.espn.com/apis/v2/sports/basketball/nba/standings',300000);res.json({...standings,updatedAt:centerCache.get('arena:standings')?.time});}catch(e){res.status(503).json({error:'Standings unavailable'});}});
 getRoute('/api/arena/teams',async(req,res)=>{try{res.json(await centerFetch('arena:teams',arenaBase+'teams?limit=40',3600000));}catch(e){res.status(503).json({error:'Teams unavailable'});}});
-getRoute('/api/arena/team/:id',async(req,res)=>{const id=req.params.id;if(!/^\d{1,3}$/.test(id))return res.sendStatus(400);const paths=['teams/'+id,'teams/'+id+'/roster','teams/'+id+'/schedule','teams/'+id+'/statistics'];const out=await Promise.allSettled(paths.map((p,i)=>centerFetch('arena:'+p,arenaBase+p,i===1?3600000:300000)));res.json(Object.fromEntries(['team','roster','schedule','statistics'].map((k,i)=>[k,out[i].status==='fulfilled'?out[i].value:null])));});
+getRoute('/api/arena/team/:id',async(req,res)=>{
+ const id=req.params.id;
+ if(!/^(?:[1-9]|[12]\d|30)$/.test(id))return res.sendStatus(400);
+ const paths=['teams/'+id,'teams/'+id+'/roster','teams/'+id+'/schedule','teams/'+id+'/statistics'];
+ const results=await Promise.allSettled(paths.map((p,i)=>centerFetch('arena:'+p,arenaBase+p,[300000,3600000,120000,300000][i])));
+ const data=Object.fromEntries(['team','roster','schedule','statistics'].map((k,i)=>[k,results[i].value??null]));
+ if(req.query.view!=='court')return res.json(data);
+ const team=results.map(x=>x.value?.team).find(t=>String(t?.id)===id&&t.displayName);
+ if(!team)return res.status(503).json({error:'Team unavailable'});
+ const belongs=x=>x&&(!x.team?.id||String(x.team.id)===id);
+ const roster=belongs(data.roster)?courtList(data.roster.athletes).flatMap(p=>p.items?courtList(p.items):[p])
+  .filter(p=>/^\d+$/.test(p.id)&&p.displayName).map(p=>({id:String(p.id),displayName:p.displayName,position:p.position?.abbreviation,jersey:p.jersey,
+    age:p.age,height:p.displayHeight,weight:p.displayWeight,years:p.experience?.years,debut:p.debutYear})):[];
+ const statSeason=data.statistics?.requestedSeason;
+ const categories=belongs(data.statistics)&&Number(statSeason?.year)===seasonEnd()&&Number(statSeason?.type)===2?courtList(data.statistics.results?.stats?.categories||data.statistics.stats?.categories):[];
+ const stats=categories.flatMap(c=>courtList(c.stats).map(x=>({name:x.name,label:x.displayName,value:x.displayValue??x.value})));
+ const schedule=data.schedule;
+ const games=belongs(schedule)&&Number(schedule.requestedSeason?.year)===seasonEnd()&&Number(schedule.requestedSeason?.type)===2?
+  courtList(schedule.events).map(e=>seasonSource.normalize(e,2)).filter(Boolean):[];
+ sendTeam(req,res,{id,name:team.displayName,roster,stats,games,season:seasonEnd(),
+  partial:!games.length||!roster.length||!stats.length,updatedAt:centerCache.get('arena:'+paths[2])?.time});
+});
 
 /* Arena 5: live and news */
 getRoute('/api/arena/live', async(req,res)=>{
@@ -1442,12 +1473,13 @@ getRoute('/api/arena/log/:id/:year',async(req,res)=>{
   try{
     const d=await centerFetch(key,'https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/'+id+'/gamelog?season='+year,600000);
     const events={},rows=[];
-    for(const season of d.seasonTypes){
-      if(!season.displayName.includes((year-1)+'-'+String(year).slice(-2)+' Regular Season'))continue;
-      for(const block of season.categories)for(const e of block.events||[]){
-        const gameDate=d.events[e.eventId]?.gameDate;
-        if(!Number.isFinite(Date.parse(gameDate))||events[e.eventId]||e.stats?.length!==d.labels.length)continue;
-        events[e.eventId]={gameDate};
+    for(const season of courtList(d.seasonTypes)){
+      if(!String(season.displayName).includes((year-1)+'-'+String(year).slice(-2)+' Regular Season'))continue;
+      for(const block of courtList(season.categories))for(const e of courtList(block.events)){
+        const gameDate=d.events?.[e.eventId]?.gameDate;
+        if(!Number.isFinite(Date.parse(gameDate))||events[e.eventId]||!Array.isArray(e.stats)||e.stats.length!==d.labels?.length)continue;
+        if(!/^\d+$/.test(e.eventId))continue;
+        events[e.eventId]={gameDate,opponentCode:d.events[e.eventId]?.opponent?.abbreviation};
         rows.push({eventId:e.eventId,stats:e.stats});
       }
     }
@@ -1658,7 +1690,7 @@ getRoute('/api/arena/season/:type',async(req,res)=>{
   if(!/^[123]$/.test(req.params.type))return res.sendStatus(400);
   try{
     const data=await seasonSource.season(seasonEnd(),Number(req.params.type),arenaBase);
-    res.json(data);
+    sendSchedule(req,res,data);
   }catch{res.status(503).json({error:'Season unavailable'});}
 });
 

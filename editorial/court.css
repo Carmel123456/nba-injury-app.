@@ -1,0 +1,72 @@
+/* Game center and roster surfaces use the site's theme tokens. */
+.courtWeek,.courtPair,.scorePair,.courtNumbers,.courtFilters{display:grid;gap:10px;margin-block:16px;align-items:stretch}
+.courtWeek{grid-template-columns:repeat(7,minmax(0,1fr))}
+.courtWeek button,#center-dialog .courtGame,#center-dialog .courtSide,#courtList button,#center-dialog .trend button{
+ border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer;min-width:0;padding:10px;font-variant-numeric:tabular-nums}
+.courtWeek button{display:grid;justify-items:center;gap:4px}
+.courtWeek button[aria-pressed=true]{background:#09665e;color:white;border-color:transparent}
+.courtWeek button:hover,#center-dialog .courtGame:hover,#center-dialog .courtSide:hover,#courtList button:hover,#center-dialog .trend button:hover{border-color:var(--blue)}
+#center-dialog .courtBoard{padding:12px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(120deg,var(--soft),var(--surface) 52%,var(--raised))}
+.scorePair{grid-template-columns:1fr minmax(85px,20%) 1fr;margin:0}
+.scorePair>div,#center-dialog .courtSide{display:grid;justify-items:center;align-content:center;text-align:center;gap:6px}
+#center-dialog .courtSide{grid-template-columns:auto 1fr;align-items:center;background:transparent;border-color:transparent}
+#center-dialog .courtSide img{width:60px;height:60px;grid-row:1/4;object-fit:contain}
+#center-dialog .courtSide bdi{font-size:clamp(30px,4vw,52px);font-weight:850;line-height:1}
+.courtSide span,.scorePair strong{font-weight:750}
+.courtNote,.courtGame small,.courtNumbers dt,.scorePair small{color:var(--muted);font-size:.87rem}
+.courtNote{text-align:center;margin:8px 0}
+.courtLive:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#ed4555;margin:0 6px}
+.courtNumbers{grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}
+.courtNumbers div,.swing{border-radius:14px;padding:14px;background:var(--raised);border:1px solid var(--line);text-align:center;min-width:0}
+.courtNumbers dd{font-variant-numeric:tabular-nums;font-weight:800;font-size:1.32rem;margin:3px 0 0}
+.courtFilters{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}
+.courtFilters label{min-width:0;display:flex;flex-direction:column;gap:5px;justify-content:center}
+#center-dialog .courtFilters select,#center-dialog #courtSearch{width:100%;max-width:100%;min-height:44px;margin:0}
+#center-dialog #courtSearch{border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);padding:10px;font:inherit}
+.shotMap,.swing{margin:14px auto;max-width:760px;text-align:center}
+.shotMap svg,.swing svg{display:block;width:100%;max-height:52vh;margin:auto;direction:ltr}
+.shotMap svg{background:#13253b;border-radius:16px}
+.swing output{display:block;font-weight:800;font-variant-numeric:tabular-nums}
+#center-dialog .swing input{width:100%;accent-color:var(--blue);height:36px}
+.courtPair{grid-template-columns:repeat(2,minmax(0,1fr))}
+#center-dialog .courtGame{display:grid;width:100%;grid-template-columns:1fr auto;gap:4px;text-align:start;align-items:center;margin-bottom:6px}
+.courtGame bdi{grid-row:1/3;grid-column:2;font-weight:bold}
+.victory{color:#037055}.defeat{color:#ae3044}
+[data-theme=dark] .victory{color:#56dcc4}[data-theme=dark] .defeat{color:#ff9e9e}
+.courtActions,#courtList,.trend{display:flex;gap:8px;margin-block:12px;flex-wrap:wrap}
+#courtList{max-height:37vh;overflow:auto}
+.trend{overflow-x:auto;flex-wrap:nowrap;align-items:end}
+#center-dialog .trend button{min-width:38px;padding:5px;font-size:.85rem}
+.trend i{display:block;background:var(--blue);border-radius:5px 5px 2px 2px;margin-top:5px}
+#center-dialog .courtBoard table{min-width:0;width:100%;font-variant-numeric:tabular-nums}
+#center-dialog .courtBoard :is(td,th){padding:6px;text-align:center}
+#center-dialog .courtBoard .center-scroll{margin-block:10px}
+@media(max-width:750px){
+ .courtPair{grid-template-columns:1fr}
+ .courtWeek,.scorePair{gap:4px}
+ .courtWeek button{padding:9px 0;font-size:12px;border-radius:9px}
+ #center-dialog .courtBoard{padding:6px}
+ #center-dialog .courtSide{display:flex;flex-direction:column;justify-content:start;padding:4px;font-size:13px}
+ #center-dialog .courtSide span{min-height:2.75em;line-height:1.35}
+ #center-dialog .courtSide img{width:39px;height:39px}
+ .scorePair>div{font-size:13px}
+ .courtNumbers,.courtFilters{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .courtNumbers div{padding:8px 2px}
+ #center-dialog .courtBoard :is(td,th){font-size:12px;padding:4px}
+ #center-dialog .courtBoard tr>:first-child{min-width:0;width:auto}
+}
+.shotMap figcaption{display:flex;justify-content:center;gap:18px;margin-block:8px}
+.courtWeek button:disabled{opacity:.5;cursor:default}
+#center-dialog .courtActions [aria-pressed=true]{border-color:var(--blue);background:var(--soft)}
+.courtNumbers dt{overflow-wrap:anywhere}
+#center-dialog .trend button{min-width:48px}
+#center-dialog .trend small{display:block;margin-top:5px;color:var(--muted)}
+@media(min-width:751px){
+ #center-dialog #center-content:has(.courtBoard,.courtPair,.profileTabs,#courtSearch,#seasonRanks){max-width:1220px}
+ #center-dialog .courtSide{grid-template-columns:auto;justify-content:center}
+ #center-dialog .courtSide img{grid-column:1;grid-row:1/4;margin-inline-end:18px}
+ #center-dialog .courtSide:has(img:not([hidden])) :is(span,bdi,small){grid-column:2}
+ #center-dialog .courtBoard .scorePair{max-width:880px;margin:auto}
+ [data-profile-panel=overview] .courtNumbers{grid-template-columns:repeat(6,minmax(0,1fr))}
+ .courtNumbers:has(>div:nth-child(7):last-child){grid-template-columns:repeat(7,minmax(0,1fr))}
+}
