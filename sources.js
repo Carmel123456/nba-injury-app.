@@ -26,9 +26,16 @@ function parseReport(text,teams,day,details=new Map()){
  return rows;
 }
 async function download(url,limit){
- const r=await fetch(url,{signal:AbortSignal.timeout(8000),redirect:'error'});
- if(!r.ok)throw Error('http_'+r.status);
- return require('./engines/data').boundedBody(r,limit);
+ for(let i=0;i<2;i++){
+  const r=await fetch(url,{signal:AbortSignal.timeout(8000),redirect:'error',headers:{'User-Agent':'NBA-ARENA/1.0'}});
+  if(i===0&&[502,503,504].includes(r.status)&&!r.headers.has('retry-after')){
+   await r.body?.cancel();
+   await new Promise(resolve=>setTimeout(resolve,250));
+   continue;
+  }
+  if(!r.ok){await r.body?.cancel();throw Error('http_'+r.status);}
+  return require('./engines/data').boundedBody(r,limit);
+ }
 }
 function easternTime(day,h,m,period){
  const minute=(+h%12+(period==='PM'?12:0))*60+Number(m);
