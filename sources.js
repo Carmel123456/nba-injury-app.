@@ -137,10 +137,17 @@ function combine(raw,report,players=[]){
 function leaders(d){
   const labels={PTS:'נקודות',AST:'אסיסטים',REB:'ריבאונדים',STL:'חטיפות',BLK:'חסימות',PER:'יעילות שחקן', 'FG%':'אחוז מהשדה','3P%':'אחוז לשלוש','FT%':'אחוז מהקו',MPG:'דקות'};
   const categories=[];
-  for(const c of d.leaders.categories){
-    if(!labels[c.abbreviation]||c.name==='points')continue;
-    const players=c.leaders.filter(x=>x.athlete?.displayName&&Number.isFinite(x.value)).map(x=>({name:x.athlete.displayName,id:String(x.athlete.id),value:x.displayValue||x.value}));
-    if(players.length)categories.push({name:labels[c.abbreviation],players});
+  for(const c of Array.isArray(d?.leaders?.categories)?d.leaders.categories:[]){
+    if(!c||!Object.hasOwn(labels,c.abbreviation)||c.name==='points'||!Array.isArray(c.leaders))continue;
+    const seen=new Set(),players=[];
+    for(const x of c.leaders){
+      if(!x?.athlete?.displayName||!Number.isFinite(x.value))continue;
+      const id=String(x.athlete.id??'');
+      if(!/^\d+$/.test(id)||seen.has(id))continue;
+      seen.add(id);
+      players.push({name:x.athlete.displayName,id,value:x.displayValue||x.value,raw:x.value});
+    }
+    if(players.length)categories.push({name:labels[c.abbreviation],key:c.abbreviation,players});
   }
   if(!categories.length)throw Error('No leaders');
   return {categories,source:'ESPN',season:d.requestedSeason?.displayName||d.currentSeason?.displayName,partial:categories.length<5};
