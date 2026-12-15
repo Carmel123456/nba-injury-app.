@@ -576,10 +576,8 @@ body .home4-hero small{color:#65ead6}
     <button class="icon-btn" id="menu" aria-label="תפריט" aria-controls="drawer"><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path d="M2 5h20M2 12h20M2 19h20"/></svg></button>
     <button class="icon-btn" id="bell"
       data-act="notifications"><svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><path d="M5 17h14l-1-4V9a6 6 0 0 0-12 0v4zM10 20h4"/></svg></button>
-    <button class="icon-btn" id="theme"
-      data-act="theme">☾</button>
+    <button class="icon-btn" id="theme" data-tab="settings" aria-label="הגדרות"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2h4l.6 3 2 .9 2.6-1.7 2.8 2.8-1.7 2.6.9 2 3 .6v4l-3 .6-.9 2 1.7 2.6-2.8 2.8-2.6-1.7-2 .9-.6 3h-4l-.6-3-2-.9-2.6 1.7L2 21.4l1.7-2.6-.9-2-3-.6v-4l3-.6.9-2L2 7l2.8-2.8 2.6 1.7 2-.9z" transform="translate(2 0) scale(.83)"/><circle cx="12" cy="11.6" r="3.1"/></svg></button>
   </div>
-  <button data-tab="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M3 21v-2q0-6 9-6t9 6v2Z"/></svg></button>
   </div></header><nav id="mobileNav" aria-label="Mobile"></nav>
 
 <dialog id="drawer" aria-label="NBA ARENA"><strong>NBA ARENA</strong><button class="dismiss" aria-label="סגירת תפריט" onclick="this.closest('dialog').close()">חזרה</button><nav class="nav" id="nav"></nav></dialog>
@@ -1332,9 +1330,9 @@ function renderHeader(){
   $('search').placeholder=t('search');
   $('footer').textContent=demo?bi('תצוגה מבודדת · נתוני JJNBA · ללא עדכונים חיים','Isolated preview · JJNBA · No live updates'):t('footer');
 
-  $('theme').innerHTML='<svg viewBox="0 0 24 24">'+(document.documentElement.dataset.theme==='dark'?'<circle cx="12" cy="12" r="5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/>':'<path d="M21 14A9 9 0 0 1 10 3a9 9 0 0 0 11 11Z"/>')+'</svg>';
 
-  $('theme').setAttribute('aria-label',t('appearance'));
+  $('theme').setAttribute('aria-label',t('settings'));
+  $('theme').title=t('settings');
 
   $('bell').classList.toggle('active',notificationsActive);
 
@@ -3704,15 +3702,16 @@ async function salarySummary(players,anchor){
   }catch{box.textContent='חסר חוזה תואם לסגל. לא ניתן לחשב שכר או לקבוע חוקיות.';}
 }
 
-function notificationTarget(target){
+function notificationTarget(target,player){
  if(!['games','injuries','news'].includes(target))return;
  if(cd.open)cd.close();
  if(target==='news')screen51('news');else showTab(target);
+ if(target==='injuries'&&/^\d+$/.test(String(player||'')))openProfile(String(player));
 }
-navigator.serviceWorker?.addEventListener('message',e=>notificationTarget(e.data?.arenaTarget));
+navigator.serviceWorker?.addEventListener('message',e=>notificationTarget(e.data?.arenaTarget,e.data?.player));
 render(true);
 loadHome();
-notificationTarget(new URLSearchParams(location.search).get('view'));
+notificationTarget(new URLSearchParams(location.search).get('view'),new URLSearchParams(location.search).get('player'));
 
 if(!demo){
 load().then(loadStats);

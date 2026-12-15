@@ -369,3 +369,7 @@ html body:has(#front .metricsBar) #notice .notice.error{background:transparent;b
 .pickScenario label{display:inline-flex;gap:6px;align-items:center;margin:6px}
 .pickScenario input{width:66px;border-radius:7px;padding:8px;border:1px solid var(--line);color:var(--ink);background:var(--surface)}
 .pickScenario output{display:block;font-weight:700}
+
+/* Single settings control on all screen sizes. */
+#mast .tools #theme{display:grid;width:44px;height:44px;place-items:center}
+#mast .tools #theme:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
