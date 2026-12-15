@@ -81,3 +81,32 @@ test('isolated engines with simulated Supabase, schedule and scoreboard',{timeou
  assert.equal((await get('engines/players/INVALID')).status,400);
  assert.equal((await (await get('arena/live')).json()).coverage,'provided_days_only');
 });
+
+test('local league API works offline for all clubs with dated rights and two-sided history',async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'arena-local-'));
+ const child=spawn(process.execPath,['-e',`
+ const listen=require('express').application.listen;
+ require('express').application.listen=function(){
+  const s=listen.call(this,0,'127.0.0.1',()=>process.send(s.address().port));
+ };
+ global.fetch=async()=>{throw Error('offline')};
+ require('./app');`],{cwd:__dirname,env:{DATA_DIR:dir,DISABLE_PUSH:'1',ARENA_FEED_REFRESH:'0'},stdio:['ignore','ignore','ignore','ipc']});
+ t.after(()=>{child.kill();fs.rmSync(dir,{recursive:true,force:true});});
+ const [port]=await once(child,'message');
+ const get=p=>fetch('http://127.0.0.1:'+port+'/api/'+p);
+ for(const code of require('./engines/snapshot').codes){
+  const r=await (await get('engines/rights/'+code)).json();
+  assert.ok(r.assets.length);assert.equal(r.assets[0].holder_team,code);
+  assert.equal((await get('engines/history/'+code)).status,200);
+ }
+ const directory=await (await get('arena/directory')).json();
+ assert.equal(new Set(directory.players.map(p=>p.id)).size,directory.players.length);
+ const person=directory.players[0];
+ const profile=await (await get('engines/profile/'+person.id.slice(4))).json();
+ assert.equal(profile.player.name,person.name);
+ assert.equal((await get('engines/profile/invalid')).status,400);
+ assert.equal((await get('engines/rights/xyz')).status,400);
+ assert.equal((await (await get('arena/projections')).json()).rows.length,30);
+ assert.equal((await (await get('arena/caps/LA%20Clippers')).json()).code,'LAC');
+ assert.equal((await (await get('engines/salary')).json()).teams.length,30);
+});

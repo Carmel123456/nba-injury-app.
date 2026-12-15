@@ -318,3 +318,54 @@ html body .injury-player-link{color:var(--ink);text-decoration:underline;text-de
 #center-dialog .insights .team-logo{width:25px;margin-inline-end:6px;vertical-align:middle}
 .insights .center-scroll{max-height:61dvh}
 .insights .center-scroll th{position:sticky;top:0;z-index:1}
+/* Shared analytics and roster layout */
+#center-dialog .insights,#center-dialog .salaryLayout,#center-dialog .deal{font-variant-numeric:tabular-nums}
+#center-dialog .insights .archive,.stripFilters,.playChoices{display:flex;flex-wrap:wrap;gap:8px;margin-block:12px}
+.stripFilters button,#center-dialog .insights .archive .btn,.playChoices select{color:var(--ink);border:1px solid var(--line);background:var(--surface);border-radius:9px;min-height:42px;padding:8px 14px}
+.stripFilters button[aria-pressed=true],#center-dialog .insights .archive .btn[aria-pressed=true]{color:#fff;background:#ae1b31;border-color:#da334b}
+.rightsGrid,.capMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,256px),1fr));gap:12px;margin-block:16px}
+.rightsGrid article,.capMetrics article,.stepien{background:linear-gradient(130deg,var(--raised),var(--surface));border:1px solid var(--line);border-radius:12px;padding:15px;display:flex;flex-direction:column;gap:10px;overflow-wrap:anywhere}
+#center-dialog .rightsGrid article header,.rightsGrid footer,.reportRow{background:none;position:static;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:0;padding:0;border:0}
+.rightsGrid footer,.edition,.capShare,.eventLog time,.eventLog small,.capMetrics small{font-size:13px;color:var(--muted)}
+.rightsGrid footer{margin-top:auto;border-top:1px solid var(--line);padding-top:10px}
+.rightsGrid small,.eventLog small{background:var(--bg);padding:4px 9px;border-radius:7px;font-weight:600}
+.capMetrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+.capMetrics bdi{font-size:clamp(15px,1.4vw,21px);font-weight:750}
+.capShare{display:block;direction:ltr}
+.eventLog article{display:grid;grid-template-columns:100px 1fr auto;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:14px 6px}
+.eventLog p{margin:4px 0;color:var(--muted);font-size:14px}
+#center-dialog .eventLog{max-height:55dvh;overflow:auto}
+#center-dialog .verifiedList .archive{display:flex;align-items:center;flex-wrap:wrap;gap:10px;border-bottom:1px solid var(--line);padding-block:10px;overflow-wrap:anywhere}
+#center-dialog .verifiedList .archive button{margin-inline-start:auto}
+#center-dialog .btn:hover,.stripFilters button:hover{border-color:var(--blue)}
+#front .reportRow{width:100%;font-size:14px;padding:14px;gap:8px;border-bottom:1px solid var(--line);color:var(--ink);font-weight:650;text-align:start}
+#front .reportRow:hover{background:var(--raised)}
+#front .reportRow small{font-size:13px;color:var(--muted)}
+#front .metricsBar{display:grid;grid-template-columns:repeat(3,1fr);margin:0;gap:0;background:var(--surface)}
+#front .metricsBar button{padding:14px 6px;color:var(--muted);border-inline-end:1px solid var(--line)}
+.metricsBar strong{display:block;color:var(--ink);font-size:24px;line-height:1.3}
+.metricsBar button:hover strong{color:var(--blue)}
+#front .edition{padding:14px}
+@media(max-width:700px){
+ .capMetrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .capMetrics article{padding:10px}
+ .eventLog article{grid-template-columns:1fr auto}
+ .eventLog article div{grid-column:1/-1;grid-row:2}
+ .stripFilters button,#center-dialog .insights .archive .btn{font-size:13px;flex:1 1 40%;padding:6px}
+ .rightsGrid{gap:8px}
+ #front .metricsBar button{font-size:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .stripFilters button,.reportRow,.menuList button{transition:background-color .16s,border-color .16s}
+}
+html body:has(#front .metricsBar) #notice .notice.error{background:transparent;border:0;font-size:13px;color:var(--muted);margin:0;padding:0 0 10px}
+#center-dialog .localBio{max-width:810px;margin:auto}
+#center-dialog .localBio .person{border-bottom:1px solid var(--line)}
+#center-dialog .localBio .center-table :is(td,th):first-child{min-width:0}
+#center-dialog .localBio .center-table :is(td,th){padding-inline:6px}
+.localBio h2{margin-block:8px}
+.pickScenario{font-size:14px}
+.pickScenario summary{cursor:pointer;color:var(--blue)}
+.pickScenario label{display:inline-flex;gap:6px;align-items:center;margin:6px}
+.pickScenario input{width:66px;border-radius:7px;padding:8px;border:1px solid var(--line);color:var(--ink);background:var(--surface)}
+.pickScenario output{display:block;font-weight:700}

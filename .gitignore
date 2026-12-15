@@ -4,3 +4,6 @@ vapid.json
 snapshot.json
 subscriptions.json
 *.log
+
+league-cache.json
+league-cache.json.*.tmp

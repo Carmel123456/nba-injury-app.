@@ -2,7 +2,7 @@
 const {concentration}=require('./intelligence');
 function summary(data){
  return {id:'salaries:'+data.season,season:data.season,effectiveAt:data.date,observedAt:data.observedAt,
-  schemaVersion:1,verification:'estimate',source:'https://jjnba.com/contracts/',teams:concentration(data.players)};
+  stale:data.stale,schemaVersion:1,verification:'estimate',source:'https://jjnba.com/contracts/',teams:concentration(data.players)};
 }
 // Explicit operator job only. No public request can start a database write.
 async function save(payload,env){

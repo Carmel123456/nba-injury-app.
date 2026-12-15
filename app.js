@@ -1056,7 +1056,7 @@ async function getDirectory51(){
  directoryTask51=(async()=>{const d=await centerFetch('arena:teams',arenaBase+'teams?limit=40',3600000);const teams=(d.sports?.[0]?.leagues?.[0]?.teams||[]).map(x=>x.team);const players=[];let failed=0;
  for(let i=0;i<teams.length;i+=4){await Promise.all(teams.slice(i,i+4).map(async t=>{try{const r=await centerFetch('arena:teams/'+t.id+'/roster',arenaBase+'teams/'+t.id+'/roster',3600000);for(const x of (r.athletes||[]).flatMap(x=>x.items||[x]))if(x.id)players.push({id:String(x.id),name:x.displayName||x.fullName||'',team:t.displayName,teamId:String(t.id),position:x.position?.abbreviation||''});}catch(e){failed++;}}));}
  if(!players.length)throw Error('No roster data');const result={time:Date.now(),players,teams:teams.map(t=>({id:String(t.id),name:t.displayName})),partial:failed>0||teams.length<30};if(licensedResults)result.players=playerHistory.observe(result);if(!result.partial)directory51=result;return result;})();try{return await directoryTask51;}finally{directoryTask51=null;}}
-app.get('/api/arena/directory',async(req,res)=>{try{res.json(await getDirectory51());}catch(e){res.status(503).json({error:'Directory unavailable'});}});
+app.get('/api/arena/directory',async(req,res)=>{try{res.json(await getDirectory51());}catch(e){res.json(league.directory());}});
 /* 5.2 persistent Hebrew newsroom */
 let newsBusy52=false, newsModel52=null, newsError52='pending';
 async function json52(url,options={}){const r=await fetch(url,{...options,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('HTTP '+r.status);return r.json();}
@@ -1266,7 +1266,7 @@ app.get('/api/arena/log/:id/:year',async(req,res)=>{
 app.get('/api/arena/caps/:team',async(req,res)=>{
   const team=req.params.team;
   if(!Object.hasOwn(TEAMS,team))return res.sendStatus(400);
-  try{res.json(await require('./caps').get(team==='LA Clippers'?'Los Angeles Clippers':team));}
+  try{res.json(league.club(team));}
   catch{res.status(503).json({error:'No recent cap sheet'});}
 });
 
@@ -1431,25 +1431,23 @@ app.get('/api/badge/:code',async(req,res)=>{
   catch{res.sendStatus(503);}
 });
 
-const salarySource=require('./caps');
 const seasonSource=require('./season');
-app.get('/api/arena/pay',async(req,res)=>{
-  try{res.json(await salarySource.league());}
-  catch{res.status(503).json({error:'Salary ranking unavailable'});}
+const league=require('./engines/league').cachedRepository(DATA,require('./data/league.json'));
+if(process.env.ARENA_FEED_REFRESH!=='0'&&!process.env.NODE_TEST_CONTEXT){
+  setInterval(()=>void league.refresh(),1800000).unref();
+  if(Date.now()-Date.parse(league.status().observedAt)>21600000)void league.refresh();
+}
+app.get('/api/arena/pay',(_req,res)=>res.json(league.ranked()));
+app.get('/api/arena/projections',(_req,res)=>res.json(league.projections()));
+app.get('/api/engines/rights/:team',(req,res)=>{
+ const d=league.byCode(req.params.team.toUpperCase());
+ if(!d)return res.sendStatus(400);
+ res.json({team:d.code,assets:d.assets,stale:d.stale,date:d.date,source:d.source,coverage:'reported_only'});
 });
-let projections;
-app.get('/api/arena/projections',async(req,res)=>{
-  if(!projections||projections.until<Date.now()){
-    const rows=[],missing=[];
-    const task=seasonSource.limited(Object.keys(TEAMS),3,async team=>{
-      try{
-        const data=await salarySource.get(team==='LA Clippers'?'Los Angeles Clippers':team);
-        rows.push({team,date:data.date,years:data.years,roster:data.roster.map(p=>({name:p.name,salaries:p.salaries.map(({value,tag})=>({value,tag}))}))});
-      }catch{missing.push(team);}
-    }).then(()=>({rows,missing}));
-    projections={until:Date.now()+1800000,task};
-  }
-  res.json(await projections.task);
+app.get('/api/engines/history/:team',(req,res)=>{
+ const d=league.byCode(req.params.team.toUpperCase());
+ if(!d)return res.sendStatus(400);
+ res.json({team:d.code,transactions:d.transactions,stale:d.stale,date:d.date,source:d.source+'transactions/'});
 });
 app.get('/api/arena/season/:type',async(req,res)=>{
   if(!/^[123]$/.test(req.params.type))return res.sendStatus(400);
@@ -1503,13 +1501,18 @@ const analytics=insights();
 
 app.get('/api/engines/salary',async(_req,res)=>{
  try{
-  const d=await salarySource.league();
+  const d=league.ranked();
   res.json(require('./engines/salary-archive').summary(d));
  }catch{res.sendStatus(503);}
 });
 app.get('/api/engines/results',async(_req,res)=>{
  if(!licensedResults)return res.status(403).json({error:'Source permission required'});
- try{res.json(analytics.season(await seasonSource.season(seasonEnd(),2,arenaBase)));}
+ try{
+  const data=await seasonSource.season(seasonEnd(),2,arenaBase);
+  const report=analytics.season(data);
+  if(!report.seeding)report.seeding=require('./engines/playoffs').seed(data.games,report.coverage!=='partial');
+  res.json(report);
+ }
  catch{res.sendStatus(503);}
 });
 app.get('/api/engines/archive/:team',(req,res)=>{
@@ -1517,4 +1520,24 @@ app.get('/api/engines/archive/:team',(req,res)=>{
  if(!/^\d{1,3}$/.test(req.params.team))return res.sendStatus(400);
  res.json({history:analytics.history(req.params.team),usage:analytics.usage()});
 });
-app.get('/api/engines/status',(_req,res)=>res.json({results:licensedResults,reads:centerReader.metrics(),archive:analytics.usage()}));
+app.get('/api/engines/status',(_req,res)=>res.json({edition:league.status(),results:licensedResults,reads:centerReader.metrics(),archive:analytics.usage()}));
+app.get('/api/engines/brief',(_req,res)=>{
+ const {names}=require('./engines/snapshot');
+ const clubs=names.map(n=>league.club(n));
+ const top=league.ranked().players.slice(0,6);
+ const moves=clubs.flatMap(c=>c.transactions.filter(t=>t.line).map(t=>({...t,team:c.team})))
+   .sort((a,b)=>b.date.localeCompare(a.date));
+ const unique=new Map();
+ for(const x of moves)if(!unique.has(x.player))unique.set(x.player,x);
+ const {date,stale}=league.ranked();
+ res.json({date,stale,top,teams:clubs.length,contracts:league.ranked().players.length,
+  rights:clubs.reduce((n,c)=>n+c.assets.length,0),transactions:[...unique.values()].slice(0,4),
+  concentration:require('./engines/intelligence').concentration(league.ranked().players).slice(0,4)});
+});
+
+app.get('/api/engines/profile/:id',(req,res)=>{
+ if(!/^\d{1,10}$/.test(req.params.id))return res.sendStatus(400);
+ const d=league.profile('nba:'+req.params.id);
+ if(!d)return res.sendStatus(404);
+ res.json(d);
+});
