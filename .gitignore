@@ -7,3 +7,6 @@ subscriptions.json
 
 league-cache.json
 league-cache.json.*.tmp
+
+push-outbox.json
+push-outbox.json.tmp
