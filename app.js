@@ -188,9 +188,9 @@ function notifyAll(ev,bulletin=null){return Promise.resolve(delivery.enqueue(ev,
 setInterval(function retryPush(){delivery.drain()?.catch(()=>console.error('Delivery retry failed'));},15000).unref();
 
 let cache = null;
-let prev = null, previousPoll=null;
+let prev = null;
 const snap = readJson(SNAP_FILE, null);
-previousPoll=snap?.t??null;
+let previousPoll=snap?.t??null;
 if (snap && snap.t<=Date.now() && Date.now()-snap.t<86400000 && Array.isArray(snap.list)&&snap.list.every(p=>p?.team&&typeof p.id==='string'&&p.status)) prev = new Map(snap.list.map((p) => [keyOf(p), p]));
 
 const missingOnce = new Set();
@@ -227,9 +227,11 @@ async function poll(){
     const report=secondary.value;
     // Never let a truncated league response trigger mass removals.
     let fresh=primary.status==='fulfilled';
-    if(fresh&&espnRaw){
+    if(fresh&&(espnRaw||prev)){
       const size=d=>d.injuries.reduce((sum,t)=>sum+t.injuries.length,0);
-      if(size(espnRaw)>=20&&size(primary.value)*2<size(espnRaw)){
+      // After a restart the normalized snapshot is the only complete baseline.
+      const expected=espnRaw?size(espnRaw):[...prev.values()].filter(p=>!p.officialOnly).length;
+      if(expected>=20&&size(primary.value)*2<expected){
         partialSince ||= Date.now();
         if(Date.now()-partialSince<600000)fresh=false;
         else {prev=null;missingOnce.clear();partialSince=0;}
@@ -283,7 +285,11 @@ async function poll(){
         if(e.t==='chg'&&prior?.reportAt&&!e.p.reportAt&&!(Date.parse(e.p.date)>prior.reportAt))return false;
         return !e.p.id.startsWith('official:');
       });
-      if (dbUrl && dbKey && ev.length) { console.log(ev.length + ' changes'); try { void notifyAll(ev).catch(()=>console.error('Delivery deferred')); } catch (e) { console.error('notification delivery:', e.message); } }
+      if(dbUrl&&dbKey&&ev.length){
+        // Enqueue synchronously before advancing the snapshot. Slow push services
+        // must not delay the next injury poll.
+        void notifyAll(ev).catch(()=>console.error('Delivery deferred'));
+      }
     }
     prev = now;
     previousPoll=fetchedAt;
@@ -845,6 +851,8 @@ async function translateHebrew(value,checked) {
       );
 
       if (!response.ok) {
+        await response.body?.cancel();
+        if([403,429].includes(response.status))translationQuotaUntil=Date.now()+900000;
         throw new Error('Google Translation HTTP ' + response.status);
       }
 

@@ -14,7 +14,7 @@ function outbox({file,subscriptions,messages,send,disable,now=Date.now,enabled=(
  try{
   const state=JSON.parse(fs.readFileSync(file,'utf8'));
   if(state.version!==1||!Array.isArray(state.jobs)||!Array.isArray(state.seen))throw Error();
-  jobs=state.jobs.filter(j=>j&&Array.isArray(j.events)&&j.events.every(e=>e?.p?.team&&e.p.id)&&
+  jobs=state.jobs.filter(j=>j&&typeof j.id==='string'&&Number.isFinite(j.until)&&Array.isArray(j.events)&&j.events.every(e=>e?.p?.team&&e.p.id)&&
    (!j.bulletin||Array.isArray(j.bulletin.teams)&&j.bulletin.message?.tag)&&
    (j.pending===null||Array.isArray(j.pending)&&j.pending.every(k=>typeof k==='string'))&&
    Number.isFinite(j.next)&&Number.isInteger(j.attempts)&&j.expires>now()).slice(-100);
@@ -46,7 +46,11 @@ function outbox({file,subscriptions,messages,send,disable,now=Date.now,enabled=(
    }
    jobs=jobs.filter(j=>j.bulletin||j.events.length);
   }
-  if(jobs.length>=100){jobs.shift();counts.overflow++;}
+  if(jobs.length>=100){
+   jobs.shift();
+   counts.overflow++;
+   console.error('Delivery queue capacity exceeded');
+  }
   const expires=now()+ttl(bulletin?.kind);
   jobs.push({id,events,bulletin,expires,until:bulletin?now()+86400000:expires,next:now(),attempts:0,pending:null});
   save();
@@ -84,7 +88,7 @@ function outbox({file,subscriptions,messages,send,disable,now=Date.now,enabled=(
       await send(s,current,Math.ceil((j.expires-now())/1000));
       counts.accepted++;
      }catch(e){
-      const code=Number(e.statusCode);
+      const code=Number(e?.statusCode);
       if(code===404||code===410){
        for(const x of selected)pending.delete(x.key);
        counts.rejected++;
@@ -93,7 +97,7 @@ function outbox({file,subscriptions,messages,send,disable,now=Date.now,enabled=(
       }
       if(!code||code===408||code===429||code>=500){
        counts.transient++;
-       const retry=e.headers?.['retry-after'];
+       const retry=e?.headers?.['retry-after'];
        const delay=Number.isFinite(Number(retry))?Number(retry):(Date.parse(retry)-now())/1000;
        if(Number.isFinite(delay)&&delay>0)j.next=Math.max(j.next,now()+delay*1000);
        continue;
@@ -116,7 +120,14 @@ function outbox({file,subscriptions,messages,send,disable,now=Date.now,enabled=(
    for(;;){
     const job=jobs.find(j=>j.next<=now()||j.expires<=now());
     if(!job||!enabled())break;
+    const {transient,rejected,lookupErrors,expired}=counts;
     await attempt(job);
+    if(transient!==counts.transient||rejected!==counts.rejected||lookupErrors!==counts.lookupErrors||expired!==counts.expired){
+     console.warn('Delivery summary', {
+      transient:counts.transient-transient,rejected:counts.rejected-rejected,
+      lookupErrors:counts.lookupErrors-lookupErrors,expired:counts.expired-expired,pendingBatches:jobs.length
+     });
+    }
    }
   }).finally(()=>{running=null;});
   return running;
