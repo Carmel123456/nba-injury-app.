@@ -1,0 +1,445 @@
+
+===== r4 =====
+✔ empty, invalid or fractional scores never become legitimate zeroes (1.364768ms)
+✔ shot totals count field attempts once and keep missing locations off court (1.1609ms)
+✔ heaves are reconciled per team only when box totals agree (4.68124ms)
+✔ lead changes ignore repeated scores and ties, preserve overtime (0.605523ms)
+✔ form uses only the five most recent valid finals and future scheduled games (0.975581ms)
+✔ game log sorts before sampling and does not impute missing stats (0.528036ms)
+✔ competition ranking shares ties and leaves missing last (0.397019ms)
+✔ malformed schedule entries and primitive scores (0.326573ms)
+✔ schedule outage keeps original observation timestamp and expires after six hours (46.572084ms)
+✔ leader rows preserve raw precision, skip broken categories and avoid duplicate athletes (1.091065ms)
+✔ read-only court routes validate identity, gzip, cache, partial rosters and legacy responses (325.681735ms)
+✔ partial delivery survives reload without storing recipients or repeating successful sends (6.164066ms)
+✔ dead endpoint is disabled, permanent bad request is not retried (2.727132ms)
+✔ retry respects optOut (1.443336ms)
+✔ retry respects rotation (1.321824ms)
+✔ retry respects expiry (1.235844ms)
+✔ lookup outage retries only latest state and allows a real status reversal (2.504697ms)
+✔ 429 respects retry-after date (1.845043ms)
+✔ 429 respects retry-after seconds (1.539912ms)
+✔ late close-game bulletin expires and remains deduplicated across restart (1.457908ms)
+✔ YouTube requests coalesce, respect hourly backoff and expire stale results (265.548318ms)
+✔ verified fixture is listed only for holder (0.98197ms)
+✔ pending and duplicate records are excluded (0.154533ms)
+✔ invalid underlying identity rejected (0.136816ms)
+✔ overlapping swap and pick cannot be transferred together (0.582358ms)
+✔ first round transfer never claims full legality (0.779175ms)
+✔ swap rank and rollover boundary require evidence (0.397689ms)
+✔ reject future verification and credentialed links (0.164568ms)
+✔ retry, coalesce, expire and bound reads (26.877054ms)
+✔ salary separates unknown options and cap proportions (0.757472ms)
+✔ apron limits, unsupported years and possible consecutive gaps (0.73642ms)
+✔ injury absence or old snapshot never invents a recovery (1.033268ms)
+✔ game flow, DNP, duplicate, unfinished and partial stats (0.994209ms)
+✔ standings use final scores, deduplicate and distinguish unresolved ties (6.613922ms)
+✔ membership dates reflect observations and game updates replace duplicates (0.77626ms)
+✔ rest across DST with a changed start time and no assumed venue (7.231032ms)
+✔ bounded archive counts UTF-8 bytes and expires duplicate writes (1.033058ms)
+✔ story tracking variants deduplicate without granting publication rights (2.435462ms)
+✔ concentration counts known salaries once and suppresses short samples (0.800877ms)
+✔ failed scoreboard dates stay partial and newer final beats stale live (0.679925ms)
+✔ archive RPC is opt-in, sends only the payload and rejects redirects (1.536076ms)
+✔ cancelled games do not count and impossible shooting stays unknown (0.168053ms)
+✔ licensed dataset has all franchises, stable distinct claims and no inferred transfer of a frozen or shared asset (1.957462ms)
+✔ simple swap and protection use actual underlying slots (0.688619ms)
+✔ consecutive gaps require complete records and a guaranteed rollover covers either year (0.386302ms)
+✔ trade screening checks dates, consent, hard caps and second apron (1.016132ms)
+✔ salary, trade rights and multi-team history come from the same validated edition (26.356789ms)
+✔ atomic refresh coalesces and retains the last edition on failure (12.021666ms)
+✔ conference seeding uses direct record before division leader and flags incomplete coverage (1.16711ms)
+✔ play-in loser gets second chance and lower loser cannot advance (0.242626ms)
+✔ payroll reconciliation rejects a bad dollar or a duplicated asset (8.378673ms)
+✔ updating the dataset replaces every view together and backs off (74.965178ms)
+✔ overlap, untradeable placeholders, restrictions and fees never clear silently (13.272601ms)
+✔ unresolved three-way tie stays unseeded and duplicate results never inflate records (0.502287ms)
+✔ validated disk cache survives a restart and corruption falls back to bundled data (64.587577ms)
+✔ a Supabase transfer consumes the equivalent provider right even when IDs differ (0.236236ms)
+✔ whole contracts must fit simultaneously, backtracking avoids greedy failures (1.198527ms)
+✔ protected middle claim removed before second-best selection (14.020309ms)
+✔ second round range is expressed as overall picks (0.166811ms)
+✔ speculative sends cannot be certified against an unchanged inventory (0.269496ms)
+✔ a rollover might cover either year even with complete inventory (0.732965ms)
+✔ one final cannot regress to live on a different day (0.754497ms)
+✔ observations isolate roster mutations and stale assignments (1.037113ms)
+✔ malformed box score is not a played game (0.370158ms)
+✔ duplicate teams and postponed games do not inflate schedule (4.19204ms)
+✔ tracking URL variants retain same-time translation (1.87717ms)
+✔ all local records link to profiles and moves are newest first (0.85596ms)
+✔ rollover encumbers the next year and allows equal ranks in different drafts (0.240222ms)
+✔ complementary claims resolve to opposite results at pick 55 (0.247584ms)
+✔ invalid exception, dates and partial sheets cannot replace an edition (10.272849ms)
+✔ malformed seeding inputs do not award wins (1.938393ms)
+✔ exclude unfinished, playoff, wrong season, wrong game, tie and missing score (0.933167ms)
+✔ missing or contradictory participation is unknown (0.263217ms)
+✔ separate samples, signed average margins, duplicate games and minimum sizes (1.009582ms)
+✔ isolated HTTP regression, fallback, caching and missing credentials (998.799812ms)
+✔ isolated engines with simulated Supabase, schedule and scoreboard (245.816434ms)
+✔ local league API works offline for all clubs with dated rights and two-sided history (296.926636ms)
+✔ read-only preview, complete league inventory and no inherited write access (420.948784ms)
+✔ rankFlashLiteModels prefers Gemini 3.5 Flash Lite, skips deprecated/non-text and normalizes names (1.993716ms)
+✔ buildGeminiPayload and parseGeminiJson handle Gemini 3.5 thinkingConfig, thought parts and fenced JSON (0.410749ms)
+✔ validateHebrewArticle enforces Hebrew quality and strips markdown/entities (0.706064ms)
+✔ cross-source deduplication, URL canonicalization and sponsored filtering prevent waste (3.807661ms)
+✔ parseFeedXml handles RSS, Atom, double-encoded entities and unsafe URLs (1.337767ms)
+✔ Gemini 3.5 Flash Lite selection, pagination, 404 fallback, RSS resilience and quota guards (504.876506ms)
+✔ all Gemini models returning 404 surfaces model_unavailable state cleanly (205.926209ms)
+✔ upstream failure crosses cache TTL and expires without a database copy (716.989574ms)
+✔ new translation invalidates the shared read immediately (355.270524ms)
+✔ news generation stops safely during nontext (259.352127ms)
+✔ news generation stops safely during rate (219.914901ms)
+✔ news generation stops safely during quota (210.416054ms)
+✔ do not lose changed injury status, negation or score during news deduplication (0.400624ms)
+✔ malformed success does not evict a good edition or refresh its observation time (221.606517ms)
+✔ ranking deduplicates, sorts dollar values, rejects stale or wrong season (6.906344ms)
+✔ unknown tipoff is preserved and other phases are excluded (0.278189ms)
+✔ schedule coalesces concurrent loads, limits fanout and flags gaps (32.617919ms)
+✔ New York summer and winter wall times, deduplication and future reports (14.969671ms)
+✔ rejects HTML returned as PDF (1.278808ms)
+✔ newer ESPN data and ambiguous normalized names survive NBA reconciliation (0.631292ms)
+✔ over-cap $4m for $20m exceeds matching limit by $11.75m (0.191148ms)
+✔ indexed salary band and first apron ceiling both bind (0.146411ms)
+✔ news preserves attribution and translation on repeated headline, excludes ads (1.683478ms)
+✔ translation cooldown, age ceiling, duplicates and priority (0.944564ms)
+✔ push and notification click use safe destinations with and without a window (1.940486ms)
+✔ publication time is distinct from observation and a newer PDF link alone is not an event (0.757371ms)
+✔ an attributed rumor cannot become breaking news, or a league feature an official statement (0.47107ms)
+✔ report preserves only explicit absence categories, with no guessed severity (0.72278ms)
+✔ report diagnostics expose status code without returning remote error text (22.763092ms)
+✔ mismatched threshold edition cannot clear a salary screen (0.337339ms)
+✔ poll retains good data during source errors and sends one matching change on recovery (278.728516ms)
+✔ isolation and fallback cached (206.106682ms)
+✔ isolation and fallback quota (215.684448ms)
+✔ isolation and fallback broken (271.113812ms)
+✔ stream limits apply to both advertised and actual bytes (3.20344ms)
+✔ read cache evicts by response bytes as well as entry count (1.410246ms)
+✔ official-only cold start stays partial and sends no recovery or removal (210.469504ms)
+✔ compact injury cache invalidates on stale state and on recovery (223.380948ms)
+✔ news workflow with simulated persistence and quota news (234.731486ms)
+✔ news workflow with simulated persistence and quota newsDenied (226.247814ms)
+✔ averages filter is restricted to the injury roster and coalesces concurrent clients (202.141412ms)
+✔ partial league payload cannot trigger mass removals on repeated polls (209.995551ms)
+✔ news reads share a database request and an insert invalidates its cached result (214.666152ms)
+✔ multiple selected updates for the same player produce one push (195.777285ms)
+✔ HTML compression preserves content, revalidation and encoding negotiation (338.472559ms)
+✔ truncated injury source at restart cannot overwrite a recent complete snapshot (225.278813ms)
+✔ a confirmed bulk cache miss avoids individual lookups and repeated translation quota (208.213943ms)
+✔ season archive has a real calendar and rolling future window (1.508383ms)
+✔ report carries team within a game, skips other dates and uncertain identities (0.971805ms)
+✔ merge preserves ESPN IDs and dates, removes duplicates and avoids cross-team matches (0.478561ms)
+✔ no report retains ESPN status (0.794147ms)
+✔ leaders drop malformed entries, avoid total/per-game duplication (0.41788ms)
+✔ quiet hours are half open across midnight (0.226772ms)
+✔ close alerts require actual scores and a live fourth quarter or overtime (0.282476ms)
+✔ browser scripts compile (5.617517ms)
+✔ cap sheets require matching team, dates and five seasons (19.263646ms)
+ℹ tests 134
+ℹ suites 0
+ℹ pass 134
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10158.958419
+
+===== audit =====
+found 0 vulnerabilities
+
+===== ui2/log =====
+390 home []
+METRIC 390 25 [1686.5999999940395, 2144, 3978242]
+NAV 390 1026
+390 injuries []
+390 news []
+390 team []
+390 draft []
+390 games []
+390 settings []
+390 subscriptions []
+390 teams []
+390 favorites []
+390 updates []
+390 stats []
+390 impact []
+390 search []
+390 videos []
+390 live []
+390 more []
+1440 home []
+METRIC 1440 26 [443.5, 648, 4019325]
+NAV 1440 223
+1440 injuries []
+1440 news []
+1440 team []
+1440 draft []
+1440 games []
+1440 settings []
+1440 subscriptions []
+1440 teams []
+1440 favorites []
+1440 updates []
+1440 stats []
+1440 impact []
+1440 search []
+1440 videos []
+1440 live []
+1440 more []
+390 home []
+METRIC 390 25 [378.70000000298023, 504, 4033309]
+NAV 390 141
+390 injuries []
+390 news []
+390 team []
+390 draft []
+390 games []
+390 settings []
+390 subscriptions []
+390 teams []
+390 favorites []
+390 updates []
+390 stats []
+390 impact []
+390 search []
+390 videos []
+390 live []
+390 more []
+1440 home []
+METRIC 1440 25 [288.70000000298023, 488, 3988895]
+NAV 1440 162
+1440 injuries []
+1440 news []
+1440 team []
+1440 draft []
+1440 games []
+1440 settings []
+1440 subscriptions []
+1440 teams []
+1440 favorites []
+1440 updates []
+1440 stats []
+1440 impact []
+1440 search []
+1440 videos []
+1440 live []
+1440 more []
+PASS
+
+===== extra2/log =====
+390 find []
+390 glossary []
+390 prefs []
+390 rank []
+390 salary []
+390 results []
+390 credits []
+1440 find []
+1440 glossary []
+1440 prefs []
+1440 rank []
+1440 salary []
+1440 results []
+1440 credits []
+390 find []
+390 glossary []
+390 prefs []
+390 rank []
+390 salary []
+390 results []
+390 credits []
+1440 find []
+1440 glossary []
+1440 prefs []
+1440 rank []
+1440 salary []
+1440 results []
+1440 credits []
+PASS
+
+===== court2/log =====
+390 games [0]
+390 game [0, 0, 0]
+390 shot [0, 0, 0]
+390 momentum [0, 0, 0]
+390 league [0, 0, 0]
+390 team [0, 0, 0]
+390 profile [0, 0, 0]
+390 log [0, 0, 0]
+390 compare [0, 0, 0]
+390 leaders [0, 0, 0]
+PASS 390
+1440 games [0]
+1440 game [0, 0, 0]
+1440 shot [0, 0, 0]
+1440 momentum [0, 0, 0]
+1440 league [0, 0, 0]
+1440 team [0, 0, 0]
+1440 profile [0, 0, 0]
+1440 log [0, 0, 0]
+1440 compare [0, 0, 0]
+1440 leaders [0, 0, 0]
+PASS 1440
+390 games [0]
+390 game [0, 0, 0]
+390 shot [0, 0, 0]
+390 momentum [0, 0, 0]
+390 league [0, 0, 0]
+390 team [0, 0, 0]
+390 profile [0, 0, 0]
+390 log [0, 0, 0]
+390 compare [0, 0, 0]
+390 leaders [0, 0, 0]
+PASS 390
+1440 games [0]
+1440 game [0, 0, 0]
+1440 shot [0, 0, 0]
+1440 momentum [0, 0, 0]
+1440 league [0, 0, 0]
+1440 team [0, 0, 0]
+1440 profile [0, 0, 0]
+1440 log [0, 0, 0]
+1440 compare [0, 0, 0]
+1440 leaders [0, 0, 0]
+PASS 1440
+PASS
+
+===== gm/log =====
+390 home []
+390 office []
+390 draft []
+390 club []
+390 player []
+390 rights []
+390 history []
+390 cap []
+390 trade []
+390 news []
+390 games []
+390 injuries []
+1440 home []
+1440 office []
+1440 draft []
+1440 club []
+1440 player []
+1440 rights []
+1440 history []
+1440 cap []
+1440 trade []
+390 home []
+390 office []
+390 draft []
+390 club []
+390 player []
+390 rights []
+390 history []
+390 cap []
+390 trade []
+390 news []
+390 games []
+390 injuries []
+1440 home []
+1440 office []
+1440 draft []
+1440 club []
+1440 player []
+1440 rights []
+1440 history []
+1440 cap []
+1440 trade []
+PASS
+
+===== accesslog =====
+390 home []
+390 injury []
+390 settings []
+390 news []
+1440 home []
+1440 injury []
+1440 settings []
+1440 news []
+
+===== newslog =====
+PASS 390
+PASS 1440
+
+===== loadlog =====
+[('/', (200, 80422)), ('/api/injuries?view=cards', (200, 14953)), ('/api/arena/news-he', (200, 3681)), ('/api/arena/team/9?view=court', (200, 3706)), ('/api/boxscore/401910104', (200, 32075)), ('/api/arena/standings', (200, 13065)), ('/api/features', (200, 38)), ('/api/player-profile/3975', (200, 3693))]
+1 80 Counter({200: 80}) rps p50 p95 max ms rss MiB 1221.2 0.6 1.7 2.2 130.7
+12 480 Counter({200: 480}) rps p50 p95 max ms rss MiB 2050.1 5.5 8.5 12.9 135.9
+32 640 Counter({200: 640}) rps p50 p95 max ms rss MiB 2513.8 11.4 17.7 22.3 137.5
+RSS before peak after 128.94140625 137.515625 137.515625
+
+===== soaklog =====
+[('/', (200, 80422)), ('/api/injuries?view=cards', (200, 14953)), ('/api/arena/news-he', (200, 3681)), ('/api/arena/team/9?view=court', (200, 3706)), ('/api/boxscore/401910104', (200, 32075)), ('/api/arena/standings', (200, 13065)), ('/api/features', (200, 38)), ('/api/player-profile/3975', (200, 3693))]
+10 136.4
+20 133.7
+30 138.8
+40 145.2
+50 165.4
+60 168.1
+status Counter({200: 2880}) p95 17.37812499050051
+RSS before peak after 137.80078125 174.01953125 168.1796875
+
+===== final/loadlog =====
+[('/', (200, 80448)), ('/api/injuries?view=cards', (200, 14953)), ('/api/arena/news-he', (200, 3684)), ('/api/arena/team/9?view=court', (200, 3705)), ('/api/boxscore/401910104', (200, 32075)), ('/api/arena/standings', (200, 13065)), ('/api/translations', (200, 22)), ('/api/player-profile/3975', (200, 3693))]
+1 80 Counter({200: 80}) rps p50 p95 max ms rss MiB 879.5 0.7 3.1 7.2 112.9
+12 480 Counter({200: 480}) rps p50 p95 max ms rss MiB 1571.3 6.6 12.2 25.7 133.4
+32 640 Counter({200: 640}) rps p50 p95 max ms rss MiB 2138.7 13.7 17.1 23.4 137.2
+RSS before peak after 106.23828125 137.21484375 137.21484375
+
+===== final/soaklog =====
+[('/', (200, 80448)), ('/api/injuries?view=cards', (200, 14953)), ('/api/arena/news-he', (200, 3684)), ('/api/arena/team/9?view=court', (200, 3705)), ('/api/boxscore/401910104', (200, 32075)), ('/api/arena/standings', (200, 13065)), ('/api/translations', (200, 22)), ('/api/player-profile/3975', (200, 3693))]
+10 158.3
+20 169.9
+30 163.7
+40 171.4
+50 173.9
+60 169.8
+status Counter({200: 2880}) p95 15.054154995596036
+RSS before peak after 137.98046875 184.0 169.75
+
+===== final/soak2 =====
+[('/', (200, 80448)), ('/api/injuries?view=cards', (200, 14953)), ('/api/arena/news-he', (200, 3681)), ('/api/arena/team/9?view=court', (200, 3705)), ('/api/boxscore/401910104', (200, 32075)), ('/api/arena/standings', (200, 13065)), ('/api/translations', (200, 22)), ('/api/player-profile/3975', (200, 3693))]
+10 173.4
+20 176.0
+30 181.2
+40 183.3
+50 186.9
+60 190.6
+status Counter({200: 2880}) p95 11.9097260030685
+RSS before peak after 170.03125 190.64453125 190.64453125
+
+===== mem/l1 =====
+[('/', (200, 80448)), ('/api/injuries?view=cards', (200, 14954)), ('/api/arena/news-he', (200, 3682)), ('/api/arena/team/9?view=court', (200, 3706)), ('/api/boxscore/401910104', (200, 32075)), ('/api/arena/standings', (200, 13065)), ('/api/translations', (200, 22)), ('/api/player-profile/3975', (200, 3693))]
+1 80 Counter({200: 80}) rps p50 p95 max ms rss MiB 889.2 0.7 3.0 7.6 110.9
+12 480 Counter({200: 480}) rps p50 p95 max ms rss MiB 1366.8 6.9 19.9 28.7 132.5
+32 640 Counter({200: 640}) rps p50 p95 max ms rss MiB 2480.8 12.2 14.1 16.4 135.9
+RSS before peak after 105.3203125 135.859375 135.859375
+
+===== mem/l2 =====
+[('/', (200, 80448)), ('/api/injuries?view=cards', (200, 14954)), ('/api/arena/news-he', (200, 3682)), ('/api/arena/team/9?view=court', (200, 3706)), ('/api/boxscore/401910104', (200, 32075)), ('/api/arena/standings', (200, 13065)), ('/api/translations', (200, 22)), ('/api/player-profile/3975', (200, 3693))]
+1 80 Counter({200: 80}) rps p50 p95 max ms rss MiB 1038.3 0.7 2.2 3.1 132.0
+12 480 Counter({200: 480}) rps p50 p95 max ms rss MiB 1590.0 6.8 11.4 17.4 148.5
+32 640 Counter({200: 640}) rps p50 p95 max ms rss MiB 1667.0 16.5 26.2 29.0 159.4
+RSS before peak after 129.12890625 165.8046875 159.35546875
+
+===== mem/l3 =====
+[('/', (200, 80448)), ('/api/injuries?view=cards', (200, 14954)), ('/api/arena/news-he', (200, 3682)), ('/api/arena/team/9?view=court', (200, 3706)), ('/api/boxscore/401910104', (200, 32075)), ('/api/arena/standings', (200, 13065)), ('/api/translations', (200, 22)), ('/api/player-profile/3975', (200, 3693))]
+1 80 Counter({200: 80}) rps p50 p95 max ms rss MiB 1301.7 0.5 1.8 2.3 157.7
+12 480 Counter({200: 480}) rps p50 p95 max ms rss MiB 1401.3 8.0 11.5 16.3 160.0
+32 640 Counter({200: 640}) rps p50 p95 max ms rss MiB 1847.5 16.1 20.0 22.5 169.8
+RSS before peak after 154.85546875 169.83984375 169.83984375
+
+===== mem/l4 =====
+[('/', (200, 80448)), ('/api/injuries?view=cards', (200, 14954)), ('/api/arena/news-he', (200, 3684)), ('/api/arena/team/9?view=court', (200, 3706)), ('/api/boxscore/401910104', (200, 32075)), ('/api/arena/standings', (200, 13065)), ('/api/translations', (200, 22)), ('/api/player-profile/3975', (200, 3693))]
+1 80 Counter({200: 80}) rps p50 p95 max ms rss MiB 1195.0 0.5 1.7 8.3 160.2
+12 480 Counter({200: 480}) rps p50 p95 max ms rss MiB 1805.6 6.4 8.8 12.6 163.1
+32 640 Counter({200: 640}) rps p50 p95 max ms rss MiB 1824.9 16.8 20.2 23.4 171.0
+RSS before peak after 157.37890625 171.2265625 170.98828125
+
+===== mem/server =====
+Listening on port 3361
+GC MiB 128.5 25.0 4.6
+GC MiB 154.2 25.1 4.6
+GC MiB 156.9 25.1 4.6
+GC MiB 157.2 25.2 4.6
