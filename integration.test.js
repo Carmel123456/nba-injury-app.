@@ -128,6 +128,19 @@ test('read-only preview, complete league inventory and no inherited write access
  assert.match(await (await get('/')).text(),/data-demo="1"/);
  assert.equal((await get('/api/subscribe',{method:'POST'})).status,405);
  assert.equal((await get('/api/injuries')).status,503);
+ const directory=await (await get('/api/engines/roster')).json();
+ assert.equal(directory.teams.length,30);
+ assert.ok(directory.players.length>0&&directory.date);
+ for(const file of ['arena.js','arena.css']){
+  const bundle=await get('/editorial/'+file,{headers:{'Accept-Encoding':'gzip'}});
+  assert.equal(bundle.headers.get('content-encoding'),'gzip');
+  const content=await bundle.text();
+  if(file.endsWith('.js'))new (require('node:vm').Script)(content);
+  else assert.match(content,/nightOptions/);
+  const response=await get('/editorial/'+file,{headers:{'Accept-Encoding':'identity'}});
+  assert.equal(await response.text(),content);
+  assert.equal((await get('/editorial/'+file,{headers:{'Accept-Encoding':'identity','Cache-Control':'max-age=0','If-None-Match':response.headers.get('etag')}})).status,304);
+ }
  const {assets}=await (await get('/api/engines/draft')).json();
  assert.equal(new Set(assets.map(a=>a.holder_team)).size,30);
  assert.equal(new Set(assets.map(a=>a.id)).size,assets.length);

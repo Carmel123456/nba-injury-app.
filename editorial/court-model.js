@@ -74,7 +74,7 @@ const CourtModel=(()=>{
   results.sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
   upcoming.sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
   const recent=results.slice(0,5);
-  return {recent,upcoming:upcoming.slice(0,5),live,wins:recent.filter(x=>x.win).length,
+  return {results,recent,upcoming:upcoming.slice(0,5),live,wins:recent.filter(x=>x.win).length,
    margin:recent.length?recent.reduce((s,x)=>s+x.margin,0)/recent.length:null};
  }
  function logRows(log){

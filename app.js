@@ -4,6 +4,8 @@ const webpush = require('web-push');
 const fs = require('fs');
 const path = require('path');
 
+const lexicon=require('./editorial/experience');
+const localName=value=>lexicon.names.get(lexicon.clean(value));
 const sources = require('./sources');
 const {boundedBody}=require('./engines/data');
 const newsroom=require('./engines/news'),queue52=newsroom.translationQueue();
@@ -951,7 +953,8 @@ async function refreshHebrewTranslations() {
       for (const injury of team.injuries || []) {
         const athlete = injury.athlete || {};
         const details = injury.details || {};
-        allTexts.push(athlete.displayName || athlete.fullName || '');
+        const name=athlete.displayName||athlete.fullName||'';
+        if(!localName(name))allTexts.push(name);
         allTexts.push([details.type, details.location].filter(Boolean).join(' · '));
         allTexts.push(injury.longComment || injury.shortComment || '');
       }
@@ -989,7 +992,7 @@ async function refreshHebrewTranslations() {
         const comment =
           injury.longComment || injury.shortComment || '';
 
-        const nameHe = await translateHebrew(name,checked);
+        const nameHe = localName(name)||await translateHebrew(name,checked);
         const detailHe = await translateHebrew(detail,checked);
         const commentHe = await translateHebrew(comment,checked);
 
@@ -1609,13 +1612,15 @@ getRoute('/api/arena/news-he',async(req,res)=>{
 });
 /* NBA official league leaders fallback, no fabricated rankings */
 let leaders52=null, leadersTask60=null;
-const leaderKeys60=[['נקודות','PTS'],['ריבאונדים','REB'],['אסיסטים','AST'],['חטיפות','STL'],['חסימות','BLK']];
+const leaderKeys60=[['נקודות','PTS'],['ריבאונדים','REB'],['אסיסטים','AST'],['חטיפות','STL'],['חסימות','BLK'],
+ ['דקות','MIN'],['שלשות שנקלעו','FG3M'],['אחוזי קליעה לשלוש','FG3_PCT'],['אחוזי קליעה מהשדה','FG_PCT'],
+ ['אחוזי עונשין','FT_PCT'],['ריבאונד התקפה','OREB'],['ריבאונד הגנה','DREB'],['מדד יעילות','EFF']];
 async function leaders60(){
  const now=new Date(),year=now.getUTCFullYear()-(now.getUTCMonth()<8?1:0),season=year+'-'+String(year+1).slice(-2);
  const q=new URLSearchParams({LeagueID:'00',PerMode:'PerGame',Scope:'S',Season:season,SeasonType:'Regular Season',StatCategory:'PTS'});
  const d=await json52('https://stats.nba.com/stats/leagueleaders?'+q,{headers:{'User-Agent':'Mozilla/5.0','Referer':'https://www.nba.com/','Origin':'https://www.nba.com','Accept':'application/json'}});
  const r=d.resultSet||d.resultSets?.[0];if(!Array.isArray(r?.rowSet)||!Array.isArray(r?.headers))throw Error('Invalid leaders');
- const idx=k=>r.headers.indexOf(k);const categories=leaderKeys60.filter(([n,k])=>idx(k)>=0).map(([name,key])=>({name,players:r.rowSet.map(x=>({id:'',name:x[idx('PLAYER')],team:x[idx('TEAM')],value:x[idx(key)]})).filter(x=>x.name&&Number.isFinite(x.value)).sort((a,b)=>b.value-a.value).slice(0,50)})).filter(c=>c.players.length);
+ const idx=k=>r.headers.indexOf(k);const categories=leaderKeys60.filter(([n,k])=>idx(k)>=0).map(([name,key])=>({name,players:r.rowSet.map(x=>({id:'',name:x[idx('PLAYER')],team:x[idx('TEAM')],value:key.endsWith('_PCT')&&Number.isFinite(x[idx(key)])?Number((100*x[idx(key)]).toFixed(1)):x[idx(key)]})).filter(x=>x.name&&Number.isFinite(x.value)).sort((a,b)=>b.value-a.value).slice(0,50)})).filter(c=>c.players.length);
  if(!categories.length)throw Error('No categories');return {categories,source:'NBA.com',partial:categories.length<5,season};
 }
 async function leagueLeaders(){
@@ -1880,6 +1885,18 @@ app.post('/api/arena/suggest',async(req,res)=>{
   });
 })();
 
+// Fixed public assets, compressed once per process. Keep relative font and photo URLs intact.
+function editorialBundle(name,files,separator){
+ const body=Buffer.from(files.map(file=>fs.readFileSync(path.join(__dirname,'editorial',file),'utf8')).join(separator));
+ const gzip=require('node:zlib').gzipSync(body);
+ app.get('/editorial/'+name,(req,res)=>{
+  res.vary('Accept-Encoding').type(path.extname(name)).set('Cache-Control','public, no-cache');
+  if(req.acceptsEncodings('gzip','identity')==='gzip')return res.set('Content-Encoding','gzip').send(gzip);
+  res.send(body);
+ });
+}
+editorialBundle('arena.css',['site.css','pro.css','court.css'],'\n');
+editorialBundle('arena.js',['experience.js','court-model.js','court-view.js'],'\n;\n');
 app.use('/editorial',express.static(path.join(__dirname,'editorial'),{index:false,maxAge:'1h'}));
 const impact=require('./impact');
 const reports=new Map();
@@ -2066,7 +2083,7 @@ app.get('/healthz',(_req,res)=>{
  const status=league.status();
  res.status(league.directory().teams.length===30?200:503).json({date:status.date,stale:status.stale});
 });
-// Only two public league resources. Rebuild compressed bytes on edition/staleness changes.
+// Public league resources only. Rebuild compressed bytes on edition/staleness changes.
 function editionResponse(get){
  let cached;
  return (req,res)=>{
@@ -2082,6 +2099,7 @@ function editionResponse(get){
   res.send(gzip?cached.gzip:cached.body);
  };
 }
+app.get('/api/engines/roster',editionResponse(()=>league.directory()));
 app.get('/api/engines/draft',editionResponse(meta=>({
  ...meta,assets:league.directory().teams.flatMap(t=>league.club(t.name).assets)
 })));

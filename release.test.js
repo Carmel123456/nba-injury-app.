@@ -63,6 +63,7 @@ async function start(t,mode){
      }
      if(phase==='offline')throw Error('offline');
      const row={athlete:{id:'1',displayName:'Example'},status:phase==='first'?'Out':'Questionable'};
+     if(process.env.MODE==='lexicon')row.athlete.displayName='Luka Dončić';
      if(process.env.MODE==='batch'){row.details={type:'Ankle'};row.longComment='Update';}
      if(phase==='several'){row.details={returnDate:'2027-01-10'};row.longComment='Update';}
      if(phase==='partial')delete row.status;
@@ -288,4 +289,14 @@ test('a confirmed bulk cache miss avoids individual lookups and repeated transla
  const after=await cmd('first');
  assert.equal(after.cacheReads,1);
  assert.equal(after.reserved,3);
+});
+
+test('a locally translated name skips cache queries and translation quota',async t=>{
+ const {cmd,request}=await start(t,'lexicon');
+ const log=await cmd('state');
+ assert.equal(log.cacheReads||0,0);
+ assert.equal(log.translations,0);
+ assert.equal(log.reserved,0);
+ const d=await (await request('/api/translations')).json();
+ assert.equal(d['1'].name,'לוקה דונצ׳יץ׳');
 });
