@@ -118,6 +118,11 @@ test('subscription writes are rate-limited per client before validation or datab
  const limited=await request('198.51.100.1');
  assert.equal(limited.status,429);
  assert.equal(Number(limited.headers.get('retry-after'))>0,true);
+ const malformed=ip=>fetch('http://127.0.0.1:'+port+'/api/subscribe',{
+  method:'POST',headers:{'Content-Type':'application/json','X-Forwarded-For':ip},body:'{'
+ });
+ for(let i=0;i<10;i++)assert.equal((await malformed('198.51.100.5')).status,400);
+ assert.equal((await malformed('198.51.100.5')).status,429);
  const health=ip=>fetch('http://127.0.0.1:'+port+'/api/database-health',{headers:{'X-Forwarded-For':ip}});
  for(let i=0;i<30;i++)assert.equal((await health('198.51.100.3')).status,503);
  assert.equal((await health('198.51.100.3')).status,429);
