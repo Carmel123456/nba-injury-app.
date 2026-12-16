@@ -1,0 +1,334 @@
+
+--- baselog ---
+ℹ tests 88
+ℹ suites 0
+ℹ pass 87
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6018.1547
+
+--- eightlog ---
+ℹ tests 95
+ℹ suites 0
+ℹ pass 93
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4641.708694
+
+--- r1 ---
+ℹ tests 114
+ℹ suites 0
+ℹ pass 113
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7235.473965
+
+--- r2 ---
+ℹ tests 114
+ℹ suites 0
+ℹ pass 114
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6540.38602
+
+--- r3 ---
+ℹ tests 120
+ℹ suites 0
+ℹ pass 120
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8920.67897
+
+--- r4 ---
+ℹ tests 122
+ℹ suites 0
+ℹ pass 122
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9213.022219
+
+--- clean ---
+ℹ tests 122
+ℹ suites 0
+ℹ pass 122
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8915.218278
+
+--- audit ---
+found 0 vulnerabilities
+
+--- sql ---
+Postgres RPC tests passed
+
+--- load1 ---
+[('/', (200, 262380)), ('/api/injuries?view=cards', (200, 14953)), ('/api/arena/news-he', (200, 3685)), ('/api/arena/team/9?view=court', (200, 3706)), ('/api/boxscore/401910104', (200, 32074)), ('/api/arena/standings', (200, 164570)), ('/api/features', (200, 38)), ('/api/player-profile/3975', (200, 3693))]
+1 80 Counter({200: 80}) rps p50 p95 max ms rss MiB 665.9 0.9 3.8 8.7 136.6
+12 480 Counter({200: 480}) rps p50 p95 max ms rss MiB 918.4 11.9 21.9 32.4 137.8
+32 640 Counter({200: 640}) rps p50 p95 max ms rss MiB 1165.7 25.5 38.7 50.1 137.6
+RSS before peak after 124.64453125 137.86328125 137.60546875
+
+--- load2 ---
+[('/', (200, 79983)), ('/api/injuries?view=cards', (200, 14953)), ('/api/arena/news-he', (200, 3681)), ('/api/arena/team/9?view=court', (200, 3706)), ('/api/boxscore/401910104', (200, 32079)), ('/api/arena/standings', (200, 13065)), ('/api/features', (200, 38)), ('/api/player-profile/3975', (200, 3693))]
+1 80 Counter({200: 80}) rps p50 p95 max ms rss MiB 652.5 0.7 7.0 8.3 121.7
+12 480 Counter({200: 480}) rps p50 p95 max ms rss MiB 1229.4 9.2 14.3 19.8 130.1
+32 640 Counter({200: 640}) rps p50 p95 max ms rss MiB 1068.5 21.2 72.0 131.5 158.1
+RSS before peak after 106.3984375 160.07421875 158.08203125
+
+--- load3 ---
+[('/', (200, 79983)), ('/api/injuries?view=cards', (200, 14952)), ('/api/arena/news-he', (200, 3680)), ('/api/arena/team/9?view=court', (200, 3706)), ('/api/boxscore/401910104', (200, 32076)), ('/api/arena/standings', (200, 13065)), ('/api/features', (200, 38)), ('/api/player-profile/3975', (200, 3693))]
+1 80 Counter({200: 80}) rps p50 p95 max ms rss MiB 996.8 0.6 2.3 6.0 111.9
+12 480 Counter({200: 480}) rps p50 p95 max ms rss MiB 1696.9 6.5 10.8 21.9 132.9
+32 640 Counter({200: 640}) rps p50 p95 max ms rss MiB 1720.4 17.1 30.2 35.4 128.8
+RSS before peak after 106.85546875 133.859375 128.7890625
+
+--- load4 ---
+[('/', (200, 79983)), ('/api/injuries?view=cards', (200, 14952)), ('/api/arena/news-he', (200, 3680)), ('/api/arena/team/9?view=court', (200, 3706)), ('/api/boxscore/401910104', (200, 32076)), ('/api/arena/standings', (200, 13065)), ('/api/features', (200, 38)), ('/api/player-profile/3975', (200, 3693))]
+1 80 Counter({200: 80}) rps p50 p95 max ms rss MiB 1524.4 0.5 1.5 1.6 132.1
+12 480 Counter({200: 480}) rps p50 p95 max ms rss MiB 2030.6 5.6 7.7 9.1 147.3
+32 640 Counter({200: 640}) rps p50 p95 max ms rss MiB 2532.0 11.1 16.2 21.5 169.4
+RSS before peak after 129.0703125 169.39453125 169.39453125
+
+--- load5 ---
+[('/', (200, 79983)), ('/api/injuries?view=cards', (200, 14952)), ('/api/arena/news-he', (200, 3680)), ('/api/arena/team/9?view=court', (200, 3706)), ('/api/boxscore/401910104', (200, 32076)), ('/api/arena/standings', (200, 13065)), ('/api/features', (200, 38)), ('/api/player-profile/3975', (200, 3693))]
+1 80 Counter({200: 80}) rps p50 p95 max ms rss MiB 1591.4 0.4 1.4 3.6 158.4
+12 480 Counter({200: 480}) rps p50 p95 max ms rss MiB 2131.8 4.6 9.7 28.5 161.2
+32 640 Counter({200: 640}) rps p50 p95 max ms rss MiB 2262.3 13.7 17.6 20.7 169.9
+RSS before peak after 169.703125 172.078125 169.86328125
+
+--- soaklog ---
+[('/', (200, 79983)), ('/api/injuries?view=cards', (200, 14954)), ('/api/arena/news-he', (200, 3680)), ('/api/arena/team/9?view=court', (200, 3706)), ('/api/boxscore/401910104', (200, 32075)), ('/api/arena/standings', (200, 13065)), ('/api/features', (200, 38)), ('/api/player-profile/3975', (200, 3693))]
+10 122.2
+20 135.0
+30 144.0
+40 162.9
+50 171.6
+60 171.8
+status Counter({200: 2880}) p95 13.597309007309377
+RSS before peak after 106.3671875 173.9296875 173.24609375
+
+--- ui/final ---
+390 home []
+METRIC 390 38 [475.8999999910593, 716, 3846182]
+NAV 390 208
+390 injuries []
+390 news []
+390 team []
+390 draft []
+390 games []
+390 settings []
+390 subscriptions []
+390 teams []
+390 favorites []
+390 updates []
+390 stats []
+390 impact []
+390 search []
+390 videos []
+390 live []
+390 more []
+1440 home []
+METRIC 1440 39 [601.7000000029802, 1276, 3820351]
+NAV 1440 775
+1440 injuries []
+1440 news []
+1440 team []
+1440 draft []
+1440 games []
+1440 settings []
+1440 subscriptions []
+1440 teams []
+1440 favorites []
+1440 updates []
+1440 stats []
+1440 impact []
+1440 search []
+1440 videos []
+1440 live []
+1440 more []
+390 home []
+METRIC 390 38 [399.8999999910593, 608, 3873061]
+NAV 390 378
+390 injuries []
+390 news []
+390 team []
+390 draft []
+390 games []
+390 settings []
+390 subscriptions []
+390 teams []
+390 favorites []
+390 updates []
+390 stats []
+390 impact []
+390 search []
+390 videos []
+390 live []
+390 more []
+1440 home []
+METRIC 1440 39 [342.29999999701977, 604, 3915155]
+NAV 1440 355
+1440 injuries []
+1440 news []
+1440 team []
+1440 draft []
+1440 games []
+1440 settings []
+1440 subscriptions []
+1440 teams []
+1440 favorites []
+1440 updates []
+1440 stats []
+1440 impact []
+1440 search []
+1440 videos []
+1440 live []
+1440 more []
+PASS
+
+--- gm/final ---
+390 home []
+390 office []
+390 draft []
+390 club []
+390 player []
+390 rights []
+390 history []
+390 cap []
+390 trade []
+390 news []
+390 games []
+390 injuries []
+1440 home []
+1440 office []
+1440 draft []
+1440 club []
+1440 player []
+1440 rights []
+1440 history []
+1440 cap []
+1440 trade []
+390 home []
+390 office []
+390 draft []
+390 club []
+390 player []
+390 rights []
+390 history []
+390 cap []
+390 trade []
+390 news []
+390 games []
+390 injuries []
+1440 home []
+1440 office []
+1440 draft []
+1440 club []
+1440 player []
+1440 rights []
+1440 history []
+1440 cap []
+1440 trade []
+PASS
+
+--- court/final ---
+390 games [0]
+390 game [0, 0, 0]
+390 shot [0, 0, 0]
+390 momentum [0, 0, 0]
+390 league [0, 0, 0]
+390 team [0, 0, 0]
+390 profile [0, 0, 0]
+390 log [0, 0, 0]
+390 compare [0, 0, 0]
+390 leaders [0, 0, 0]
+PASS 390
+1440 games [0]
+1440 game [0, 0, 0]
+1440 shot [0, 0, 0]
+1440 momentum [0, 0, 0]
+1440 league [0, 0, 0]
+1440 team [0, 0, 0]
+1440 profile [0, 0, 0]
+1440 log [0, 0, 0]
+1440 compare [0, 0, 0]
+1440 leaders [0, 0, 0]
+PASS 1440
+390 games [0]
+390 game [0, 0, 0]
+390 shot [0, 0, 0]
+390 momentum [0, 0, 0]
+390 league [0, 0, 0]
+390 team [0, 0, 0]
+390 profile [0, 0, 0]
+390 log [0, 0, 0]
+390 compare [0, 0, 0]
+390 leaders [0, 0, 0]
+PASS 390
+1440 games [0]
+1440 game [0, 0, 0]
+1440 shot [0, 0, 0]
+1440 momentum [0, 0, 0]
+1440 league [0, 0, 0]
+1440 team [0, 0, 0]
+1440 profile [0, 0, 0]
+1440 log [0, 0, 0]
+1440 compare [0, 0, 0]
+1440 leaders [0, 0, 0]
+PASS 1440
+PASS
+
+--- extra/log ---
+390 find []
+390 glossary []
+390 prefs []
+390 rank []
+390 salary []
+390 results []
+390 credits []
+1440 find []
+1440 glossary []
+1440 prefs []
+1440 rank []
+1440 salary []
+1440 results []
+1440 credits []
+390 find []
+390 glossary []
+390 prefs []
+390 rank []
+390 salary []
+390 results []
+390 credits []
+1440 find []
+1440 glossary []
+1440 prefs []
+1440 rank []
+1440 salary []
+1440 results []
+1440 credits []
+PASS
+
+--- axe ---
+390 home []
+390 injury []
+390 settings []
+390 news []
+1440 home []
+1440 injury []
+1440 settings []
+1440 news []
