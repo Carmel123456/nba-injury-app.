@@ -126,12 +126,12 @@ function createMatchday(ctx){
    (live.length?'<h3>'+bi('עכשיו','Live')+'</h3>'+games(live):'')+
    '<div class="courtPair"><section><h3>'+bi('אחרונים · ניקוד הקבוצה ראשון','Recent · team score first')+'</h3>'+games(recent)+'</section><section><h3>'+bi('הבאים','Upcoming')+'</h3>'+games(upcoming)+'</section></div>'+
    (injured.length?'<h3>'+bi('דיווחי פציעות','Injury reports')+'</h3>'+injured.map(p=>'<button class="chip" data-card="'+esc(playerKey(p))+'">'+esc(translatedName(p.name,p.athleteId))+' · '+esc(ctx.lang==='he'&&p.k&&p.k!=='other'?t(p.k):p.status)+'</button>').join(''):'')+
-   '<h3>'+bi('סגל','Roster')+'</h3>'+(rows.length?centerTable([bi('שחקן','Player'),'#',bi('עמדה','Position'),bi('מעקב','Follow')],rows.map(p=>[playerLink(p),esc(p.jersey??'—'),esc(p.position||'—'),star(p.id)])):empty())+
-   '<details><summary>'+bi('סטטיסטיקות קבוצה','Team statistics')+'</summary>'+ (list(d.stats).length?centerTable([bi('מדד','Stat'),bi('ערך','Value')],d.stats.map(x=>[esc(x.label||x.name),esc(x.value??'—')])):empty())+'</details>';
+   '<h3>'+bi('סגל','Roster')+'</h3>'+(rows.length?centerTable([bi('שחקן','Player'),'#',bi('עמדה','Position'),bi('מעקב','Follow')],rows.map(p=>[playerLink(p),esc(p.jersey??'—'),esc(statLabel(p.position||'—')),star(p.id)])):empty())+
+   '<details><summary>'+bi('סטטיסטיקות קבוצה','Team statistics')+'</summary>'+ (list(d.stats).length?centerTable([bi('מדד','Stat'),bi('ערך','Value')],d.stats.map(x=>[esc(statLabel(x.label||x.name)),esc(x.value??'—')])):empty())+'</details>';
  }
  function profile(id,p,d){
   const st=d.statistics||{},bio=bios.get(id);
-  const facts=bio?[[bi('עמדה','Position'),bio.position],[bi('מספר','Jersey'),bio.jersey],[bi('גיל','Age'),bio.age],[bi('גובה','Height'),bio.height],[bi('משקל','Weight'),bio.weight],[bi('שנות ניסיון','Years pro'),bio.years],[bi('שנת בכורה','Debut'),bio.debut]].filter(([,v])=>v!=null&&v!==''):[];
+  const facts=bio?[[bi('עמדה','Position'),statLabel(bio.position)],[bi('מספר','Jersey'),bio.jersey],[bi('גיל','Age'),bio.age],[bi('גובה','Height'),bio.height],[bi('משקל','Weight'),bio.weight],[bi('שנות ניסיון','Years pro'),bio.years],[bi('שנת בכורה','Debut'),bio.debut]].filter(([,v])=>v!=null&&v!==''):[];
   return '<div class="person profileRow">'+portrait(id)+'<strong>'+esc(translatedName(p?.name||d.athlete?.displayName||'',id))+'</strong>'+star(id)+'</div>'+
    (bio?'<button class="btn" data-arena-team="'+esc(bio.teamId)+'">'+bi('חזרה לסגל','Back to roster')+'</button>':'')+
    '<button class="btn" data-arena-compare data-seed="'+id+'">'+bi('השוואה לשחקן אחר','Compare player')+'</button>'+(facts.length?metrics(facts):'')+

@@ -10,3 +10,4 @@ league-cache.json.*.tmp
 
 push-outbox.json
 push-outbox.json.tmp
+/.review-data/

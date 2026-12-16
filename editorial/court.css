@@ -168,3 +168,65 @@ html[data-theme="light"] body #center-dialog .center-table td.gc-points {
  color:#751328;
  background-color:#fff;
 }
+
+/* Unified edition. Text establishes the height, never the other way round. */
+html[data-theme=dark]{--bg:#080f1b;--surface:#101c2e;--raised:#1a2a42;--line:#2a3a51;--muted:#b2c1d6;--blue:#72dcff;--accent:#ff455d}
+html[data-theme=light]{--bg:#eef3fa;--surface:#fff;--raised:#e6edf7;--line:#d1dce9;--ink:#101e36;--muted:#495d78;--blue:#075993;--accent:#b31437}
+.reviewStrip{background:#153450;color:#dcf4ff;text-align:center;padding:6px 10px;font:600 13px/1.5 Heebo,Arial,sans-serif}
+#front .daily>div:first-child{border-color:var(--blue)}
+#front .lead{position:relative;height:auto;align-items:stretch;border:1px solid #33415b;background:linear-gradient(120deg,#101d37,#071023 76%);border-radius:21px;isolation:isolate}
+#front .lead .storyText{width:46%;padding:clamp(20px,2.6vw,44px);gap:15px;align-self:center;min-width:0;z-index:1}
+#front .lead .storyText h2,#front .latest a b,#center-dialog .wireItem h3,#center-dialog .wireItem h3 a{
+ display:block;white-space:normal;max-height:none;height:auto;overflow:visible;-webkit-line-clamp:unset;text-wrap:pretty;overflow-wrap:anywhere}
+#front .lead .storyText h2{padding-block:.2em;color:#fff;line-height:1.18;font-size:clamp(26px,2.75vw,44px);text-wrap:balance}
+#front .lead .storyText p{font-size:15px;line-height:1.55;color:#d5e3f7}
+#front .lead .storyText .kicker{font-size:13px;padding:4px 11px;background:#b91338;border-radius:6px}
+#front .lead .read{font-size:15px;font-weight:700;border:1px solid #a3c4e3;color:white;background:#172f50;min-height:44px;padding:9px 18px;border-radius:13px}
+#front .lead .read:hover{color:#06132b;background:#c4f0ff}
+#front .lead .photo{background:linear-gradient(90deg,transparent,#1c304a)}
+#front .lead .leadPhoto{position:absolute;right:0;top:0}
+#front .lead .dots{padding:1px 5px;bottom:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:100%;border-radius:40px;border:1px solid #ffffff45}
+#front .lead .dots button{width:36px;min-height:38px}
+#front .lead .dots button[aria-pressed=true]:before{width:23px;background:#66dcff}
+#front .lead .dots button[data-pause]{font-size:14px}
+#front .desk .heading,#front .desk>h2{font-size:18px;font-weight:760}
+#front .desk .heading span{color:var(--blue)}
+#front .latest a{min-width:0;height:auto}
+#front .latest a>div{min-width:0}
+#front .latest a img{flex-shrink:0}
+#front .dayFacts button,#front .quickLine .savedLink{font-weight:700}
+#front .dayFacts svg{color:var(--blue)}
+#front .spotlight h2{font-size:17px}
+#front .quickLine .savedLink{border:1px solid var(--line);color:var(--blue)}
+#mast #siteSearch:focus-within{outline:2px solid var(--blue)}
+#mobileNav button[aria-current]{background:var(--raised);color:var(--blue)}
+#mobileNav button:active{background:var(--raised)}
+#front .ticker [data-move]{min-height:44px}
+@media(max-width:990px){
+ #mobileNav{background:var(--surface);border-top:1px solid var(--line);padding-block:6px calc(6px + env(safe-area-inset-bottom))}
+ #mobileNav button{border-radius:13px;gap:5px;font-size:clamp(11px,3.2vw,14px)}
+ #mobileNav svg{width:22px;height:22px}
+ html body .wrap{padding-bottom:calc(94px + env(safe-area-inset-bottom))}
+ #front .lead .storyText{width:52%}
+}
+@media(max-width:650px){
+ #front .lead{flex-direction:column-reverse;border-radius:17px;min-height:0}
+ #front .lead .photo{width:100%;flex:none;min-height:0;height:clamp(190px,54vw,300px);overflow:hidden}
+ #front .lead .photo img{margin:auto;left:0;mask-image:linear-gradient(to bottom,#000 78%,transparent 100%);object-position:center top}
+ #front .lead .photo img[src*="ld1920"]{object-position:74% 7%}
+ #front .lead .photo img[src*="court.jpg"]{object-position:center}
+ #front .lead .storyText{width:100%;padding:8px 18px 18px;gap:9px;align-self:stretch}
+ #front .lead .storyText h2{font-size:clamp(21px,5.8vw,29px);line-height:1.22}
+ #front .lead .storyText p{font-size:14px}
+ #front .lead .storyText .read{font-size:14px}
+ #front .lead .dots{bottom:4px}
+ #front .daily{gap:8px}
+ #front .dayFacts{flex:1;justify-content:flex-end}
+ #front .dayFacts button{padding:7px 9px}
+ #front .mainColumn{gap:12px}
+ .reviewStrip{font-size:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #front .leadPhoto{animation:arenaPhoto .35s ease-out}
+ @keyframes arenaPhoto{from{opacity:.55}to{opacity:1}}
+}

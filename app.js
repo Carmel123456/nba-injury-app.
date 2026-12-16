@@ -7,6 +7,7 @@ const path = require('path');
 const lexicon=require('./editorial/experience');
 const localName=value=>lexicon.names.get(lexicon.clean(value));
 const sources = require('./sources');
+const policy=require('./engines/source-policy');
 const {boundedBody}=require('./engines/data');
 const newsroom=require('./engines/news'),queue52=newsroom.translationQueue();
 const PORT = process.env.PORT || 3000;
@@ -196,7 +197,7 @@ let previousPoll=snap?.t??null;
 if (snap && snap.t<=Date.now() && Date.now()-snap.t<86400000 && Array.isArray(snap.list)&&snap.list.every(p=>p?.team&&typeof p.id==='string'&&p.status)) prev = new Map(snap.list.map((p) => [keyOf(p), p]));
 
 const missingOnce = new Set();
-const licensedResults=process.env.ARENA_RESULTS_ALLOWED==='1';
+const licensedResults=policy.allows('results','archive');
 const injuryTimeline=require('./engines/injury').timeline();
 let injuryPollError=null,nextRosterAttempt=0,partialSince=0;
 let officialInjuryStatus={ok:false,state:'starting'};
@@ -224,7 +225,7 @@ async function poll(){
   try{
     const [primary,secondary]=await Promise.allSettled([
       espnReport(),
-      process.env.NBA_REPORT_ALLOWED==='1'?sources.official(Object.keys(TEAMS)):null
+      policy.allows('report','injury-pdf')?sources.official(Object.keys(TEAMS)):null
     ]);
     const report=secondary.value;
     // Never let a truncated league response trigger mass removals.
@@ -305,6 +306,8 @@ async function poll(){
 
 /* ---------- web ---------- */
 const app = express();
+const review=require.main?.filename===path.join(__dirname,'review.cjs');
+if(review)require.main.exports.mount(app);
 // Express 4 does not forward rejected promises to error middleware.
 function getRoute(path,handler){
   app.get(path,(req,res,next)=>Promise.resolve(handler(req,res,next)).catch(next));
@@ -425,7 +428,8 @@ getRoute('/api/arena/draft-assets/:team', async (req,res)=>{
 });
 const sendFile = (name) => (req, res) => res.sendFile(path.join(__dirname, name));
 // Static for the lifetime of a release. Avoid compressing HTML on every request.
-const pageBytes=fs.readFileSync(path.join(__dirname,'index.html'));
+const pageTemplate=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
+const pageBytes=Buffer.from(review?pageTemplate.replace('<html lang=', '<html data-review="2026-12-15" lang='):pageTemplate);
 const gzipPage=require('node:zlib').gzipSync(pageBytes);
 app.get(['/','/index.html'],(req,res)=>{
   res.vary('Accept-Encoding').type('html').set('Cache-Control','no-cache');
@@ -442,11 +446,11 @@ app.get('/icon-512.png', sendFile('icon-512.png'));
 
 async function pollLoop() { const start=Date.now(); await poll(); setTimeout(pollLoop, Math.max(1000,POLL_MS-(Date.now()-start))); }
 let initialReport=null;
-if(!demo){
+if(!demo&&!review){
   initialReport=Promise.race([pollLoop(),new Promise(resolve=>setTimeout(resolve,1000))])
     .finally(()=>{initialReport=null;});
 }
-app.listen(PORT, () => console.log('Listening on port ' + PORT));
+app.listen(PORT,...(review?['0.0.0.0']:[]), () => console.log('Listening on port ' + PORT));
 
 /* ---------- season averages ---------- */
 const playerStatsCache = new Map();
@@ -732,9 +736,9 @@ async function checkCompletedGames() {
   }
 }
 
-if(!demo)checkCompletedGames();
+if(!demo&&!review)checkCompletedGames();
 
-if(!demo)setInterval(checkCompletedGames, 60 * 1000);
+if(!demo&&!review)setInterval(checkCompletedGames, 60 * 1000);
 /* ---------- Hebrew translation ---------- */
 
 const crypto = require('crypto');
@@ -817,7 +821,7 @@ async function translateHebrew(value,checked) {
 
       const apiKey = process.env.GOOGLE_TRANSLATE_API_KEY;
 
-      if (!apiKey){memo(translationRetry,hash,Date.now()+3600000);return null;}
+      if (!policy.allows("translate","translation")){memo(translationRetry,hash,Date.now()+3600000);return null;}
 
       const allowed = await translationDB(
         'rpc/reserve_translation_quota',
@@ -1456,7 +1460,7 @@ function reportedBy52(title,summary){
 let extraNewsStatus52={};
 const rssCache52=new Map();
 async function extraNews52(){
- const feeds=[['Hoops Rumors','https://www.hoopsrumors.com/feed'],['Marc Stein','https://marcstein.substack.com/feed']];
+ const feeds=policy.feeds();
  const now=Date.now();
  const results=await Promise.all(feeds.map(async ([name,url])=>{
   const cachedFeed=rssCache52.get(name);
@@ -1483,8 +1487,8 @@ async function extraNews52(){
  }));
  return results.flat();
 }
-app.get('/api/arena/news-sources',(req,res)=>res.json({translation:{...newsHealth,state:!dbUrl||!dbKey||!process.env.GEMINI_API_KEY?'disabled':newsBusy52?'running':newsError52||'ready'},espn:'configured',rss:extraNewsStatus52,x:{accounts:arenaReporters52,configured:false,reason:'Official API access required'},pending:['NBA.com','The Athletic']}));
-async function refreshNews52(){if(!dbUrl||!dbKey||newsBusy52||!process.env.GEMINI_API_KEY||Date.now()<newsHealth.retryAt)return;
+app.get('/api/arena/news-sources',(req,res)=>res.json({translation:{...newsHealth,state:!dbUrl||!dbKey||!policy.allows('summaries','summarize')?'disabled':newsBusy52?'running':newsError52||'ready'},espn:'configured',rss:extraNewsStatus52,x:{accounts:arenaReporters52,configured:false,reason:'Official API access required'},pending:['NBA.com','The Athletic']}));
+async function refreshNews52(){if(!dbUrl||!dbKey||newsBusy52||!policy.allows('summaries','summarize')||Date.now()<newsHealth.retryAt)return;
  newsBusy52=true;newsHealth.lastAttempt=Date.now();newsHealth.retryAt=0;
  let batch=[];
  try{
@@ -1624,7 +1628,7 @@ async function leaders60(){
  if(!categories.length)throw Error('No categories');return {categories,source:'NBA.com',partial:categories.length<5,season};
 }
 async function leagueLeaders(){
-  if(process.env.NBA_STATS_ALLOWED==='1'){
+  if(policy.allows('statistics','leaders')){
     try{return await leaders60();}catch{}
   }
   return sources.leaders(await json52('https://site.api.espn.com/apis/site/v3/sports/basketball/nba/leaders'));
@@ -1685,7 +1689,7 @@ async function translateTitles55(rows){
 }
 // Fetch only on demand. A failed attempt must not make an old result look fresh.
 getRoute('/api/arena/highlights',async(req,res)=>{
- if(!process.env.YOUTUBE_API_KEY)return res.status(503).json({error:'Highlights unavailable'});
+ if(!policy.allows('video','metadata'))return res.status(503).json({error:'Highlights unavailable'});
  try{await refreshYT55();}catch{console.error('YouTube refresh failed');}
  if(!yt55Cache||Date.now()-yt55Cache.updatedAt>=3600000)return res.status(503).json({error:'Highlights unavailable'});
  res.json({...yt55Cache,stale:yt55Attempt>yt55Cache.updatedAt});
@@ -1723,7 +1727,7 @@ getRoute('/api/arena/contract/:id/:year',async(req,res)=>{
 let digest=null,digestAttempt='';
 async function dailyEdition(){
   const day=scheduleDay(0);
-  if(!dbKey||!dbUrl||!process.env.GEMINI_API_KEY||digestAttempt===day||israelClock()<'18:00')return;
+  if(!dbKey||!dbUrl||!policy.allows('summaries','summarize')||digestAttempt===day||israelClock()<'18:00')return;
   try{
     const rows=await translationDB('nba_news?select=hebrew_title,published_at,original_url&order=published_at.desc.nullslast&limit=30');
     const titles=[...new Set(rows.filter(x=>x.hebrew_title&&/^https:\/\/(www\.)?espn\.com\//i.test(x.original_url)&&Number.isFinite(Date.parse(x.published_at))&&israelDay(x.published_at)===day).map(x=>x.hebrew_title))];
