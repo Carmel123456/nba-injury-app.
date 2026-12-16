@@ -97,3 +97,34 @@ test('YouTube requests coalesce, respect hourly backoff and expire stale results
  assert.equal((await req()).status,503);
  assert.equal(await tick(0),3);
 });
+
+test('subscription writes are rate-limited per client before validation or database access',{timeout:12000},async t=>{
+ const {spawn}=require('node:child_process'),{once}=require('node:events');
+ const f=setup(t);
+ const child=spawn(process.execPath,['-e',`
+  const app=require('express').application,listen=app.listen;
+  app.listen=function(){
+   const server=listen.call(this,0,'127.0.0.1',()=>process.send(server.address().port));
+  };
+  require('./app');
+ `],{cwd:__dirname,env:{DATA_DIR:path.dirname(f.file),DISABLE_PUSH:'1',ARENA_FEED_REFRESH:'0',RENDER:'true'},stdio:['ignore','ignore','ignore','ipc']});
+ t.after(()=>child.kill());
+ const [port]=await once(child,'message');
+ const request=ip=>fetch('http://127.0.0.1:'+port+'/api/subscribe',{
+  method:'POST',headers:{'Content-Type':'application/json','X-Forwarded-For':ip},body:JSON.stringify({})
+ });
+ for(let i=0;i<10;i++)assert.equal((await request('198.51.100.1')).status,400);
+ assert.equal((await request('198.51.100.2')).status,400);
+ const limited=await request('198.51.100.1');
+ assert.equal(limited.status,429);
+ assert.equal(Number(limited.headers.get('retry-after'))>0,true);
+ const health=ip=>fetch('http://127.0.0.1:'+port+'/api/database-health',{headers:{'X-Forwarded-For':ip}});
+ for(let i=0;i<30;i++)assert.equal((await health('198.51.100.3')).status,503);
+ assert.equal((await health('198.51.100.3')).status,429);
+ const suggest=()=>fetch('http://127.0.0.1:'+port+'/api/arena/suggest',{
+  method:'POST',headers:{'Content-Type':'application/json','X-Forwarded-For':'198.51.100.4'},
+  body:JSON.stringify({ids:['1','2']})
+ });
+ for(let i=0;i<3;i++)assert.equal((await suggest()).status,503);
+ assert.equal((await suggest()).status,429);
+});

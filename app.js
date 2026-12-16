@@ -9,6 +9,7 @@ const localName=value=>lexicon.names.get(lexicon.clean(value));
 const sources = require('./sources');
 const {boundedBody}=require('./engines/data');
 const newsroom=require('./engines/news'),queue52=newsroom.translationQueue();
+const {rateLimit}=require('./engines/rate-limit');
 const PORT = process.env.PORT || 3000;
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries';
 const POLL_MS = 30 * 1000;
@@ -305,9 +306,11 @@ async function poll(){
 
 /* ---------- web ---------- */
 const app = express();
+if(process.env.RENDER==='true')app.set('trust proxy',1);
 // Express 4 does not forward rejected promises to error middleware.
-function getRoute(path,handler){
-  app.get(path,(req,res,next)=>Promise.resolve(handler(req,res,next)).catch(next));
+function getRoute(path,...handlers){
+  const asyncHandler=handlers.pop();
+  app.get(path,...handlers,(req,res,next)=>Promise.resolve(asyncHandler(req,res,next)).catch(next));
 }
 const demo=process.env.ARENA_DEMO==='1';
 if(demo){
@@ -378,7 +381,8 @@ function preferenceRow(p) {
   return {...extra,enabled:p.mode !== 'none',notification_mode:p.mode,favorite_teams:teams,favorite_players:players,event_types:events,frequency:'instant',quiet_hours_enabled:false,updated_at:new Date().toISOString()};
 }
 const ownedQuery = s => endpointQuery(s.endpoint) + '&keys=eq.' + encodeURIComponent(JSON.stringify({p256dh:s.keys.p256dh,auth:s.keys.auth}));
-app.post('/api/subscribe', async (req,res) => {
+const subscriptionLimit=rateLimit({limit:10,windowMs:60000});
+app.post('/api/subscribe', subscriptionLimit, async (req,res) => {
   const s=req.body;
   if (!validSubscription(s)) return res.status(400).json({error:'bad subscription'});
   if(!pushReady)return res.sendStatus(503);
@@ -391,13 +395,13 @@ app.post('/api/subscribe', async (req,res) => {
     res.json({ok:true});
   } catch { res.status(503).json({error:'database unavailable'}); }
 });
-app.post('/api/unsubscribe', async (req,res) => {
+app.post('/api/unsubscribe', subscriptionLimit, async (req,res) => {
   const s=req.body;
   if (!validSubscription(s)) return res.status(400).json({error:'bad subscription'});
   try { await db(ownedQuery(s),'DELETE'); res.json({ok:true}); }
   catch { res.status(503).json({error:'database unavailable'}); }
 });
-getRoute('/api/database-health', async (req,res) => {
+getRoute('/api/database-health', rateLimit({limit:30,windowMs:60000}), async (req,res) => {
   res.set('Cache-Control','no-store');
   try { await db('?select=endpoint&limit=1'); res.json({ok:true}); }
   catch { res.status(503).json({ok:false}); }
@@ -1795,7 +1799,7 @@ async function contract(id,year){
 
 const tradeEnabled=!!(dbUrl&&dbKey&&process.env.GEMINI_API_KEY&&process.env.ARENA_TRADE_AI==='1');
 let tradeBusy=false,nextTrade=0,lastProposal=null;
-app.post('/api/arena/suggest',async(req,res)=>{
+app.post('/api/arena/suggest',rateLimit({limit:3,windowMs:3600000}),async(req,res)=>{
   if(!tradeEnabled)return res.sendStatus(503);
   const ids=req.body?.ids;
   if(!Array.isArray(ids)||ids.length<2||ids.length>10||new Set(ids).size!==ids.length||
