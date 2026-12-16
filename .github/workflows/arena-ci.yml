@@ -1,0 +1,24 @@
+name: Arena offline checks
+on:
+  pull_request:
+    branches: [main, dev/arena-integration, dev/arena-delivery]
+permissions:
+  contents: read
+concurrency:
+  group: arena-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  regression:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: npm run preflight

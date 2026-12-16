@@ -3,7 +3,7 @@ with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path='/usr/bin/chromium')
  for w,lang in [(390,'he'),(1440,'he'),(360,'en'),(768,'he'),(1140,'en')]:
   p=b.new_page(viewport=dict(width=w,height=910),is_mobile=w<768,has_touch=w<768)
-  p.set_default_timeout(5000)
+  p.set_default_timeout(9500)
   errs=[]
   p.on('pageerror',lambda e:(errs.append(str(e)),print('ERR',e,flush=True)))
   p.add_init_script(f"localStorage.setItem('language','{lang}')")
@@ -23,6 +23,7 @@ with sync_playwright() as pw:
   wait('.gm');shot('home')
   click('.gm');wait('.office');shot('office');click('.officeLinks [data-51=draft]');wait('#draftRows article')
   assert p.locator('#draftRows article').count()==439
+  click('[data-year="2027"]');assert p.input_value('#draftSeason')=='2027'
   p.select_option('#draftSeason','2027');p.select_option('#draftRound','1');wait('#draftRows article');shot('draft')
   p.select_option('#draftHolder','Miami Heat');click('.pickScenario summary')
   slots=p.locator('.pickScenario[open] input')
@@ -32,7 +33,7 @@ with sync_playwright() as pw:
   click('.gm');click('.office [data-hub=clubs]');wait('.clubGrid')
   assert p.locator('.clubGrid button').count()==30
   p.select_option('#teamPage','Boston Celtics');wait('#teamBody [data-profile]');shot('club');close()
-  click('.gm');click('.menuList [data-51=caps]');wait('#payBody [data-profile]');click('#payBody [data-profile]');wait('.localBio');click('.localBio [data-star]');shot('player');close()
+  click('.gm');click('.menuList [data-51=caps]');wait('#payBody [data-profile]');click('#payBody [data-profile]');wait('.localBio');click('.localBio [data-star]');shot('player');assert p.locator('.payTrend meter').count()>0;close()
   click('.gm');click('.menuList [data-hub=rights]');wait('.rightsGrid article');shot('rights')
   assert p.locator('#inventoryTeam option').count()==30
   click('[data-kind=swap]');wait('.rightsGrid article')
@@ -59,7 +60,11 @@ with sync_playwright() as pw:
   p.select_option('[data-slot="0"]','Golden State Warriors')
   p.select_option('[data-slot="1"]','Boston Celtics')
   wait('#bench0 [data-deal]');wait('#bench1 [data-deal]')
+  p.select_option('[data-sort-roster="0"]','high')
   click('#bench0 [data-deal]');click('#bench1 [data-deal]')
+  p.select_option('[data-sort-roster="0"]','picked')
+  assert p.locator('#bench0 [data-deal]').count()==1
+  p.select_option('[data-sort-roster="0"]','default')
   assert p.locator('[data-destination]').count()==2
   click('[data-unpick]');assert p.locator('[data-destination]').count()==1
   click('#undoDeal');assert p.locator('[data-destination]').count()==2

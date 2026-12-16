@@ -1,0 +1,170 @@
+/* Game center and roster surfaces use the site's theme tokens. */
+.courtWeek,.courtPair,.scorePair,.courtNumbers,.courtFilters{display:grid;gap:10px;margin-block:16px;align-items:stretch}
+.courtWeek{grid-template-columns:repeat(7,minmax(0,1fr))}
+.courtWeek button,#center-dialog .courtGame,#center-dialog .courtSide,#courtList button,#center-dialog .trend button{
+ border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer;min-width:0;padding:10px;font-variant-numeric:tabular-nums}
+.courtWeek button{display:grid;justify-items:center;gap:4px}
+.courtWeek button[aria-pressed=true]{background:#09665e;color:white;border-color:transparent}
+.courtWeek button:hover,#center-dialog .courtGame:hover,#center-dialog .courtSide:hover,#courtList button:hover,#center-dialog .trend button:hover{border-color:var(--blue)}
+#center-dialog .courtBoard{padding:12px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(120deg,var(--soft),var(--surface) 52%,var(--raised))}
+.scorePair{grid-template-columns:1fr minmax(85px,20%) 1fr;margin:0}
+.scorePair>div,#center-dialog .courtSide{display:grid;justify-items:center;align-content:center;text-align:center;gap:6px}
+#center-dialog .courtSide{grid-template-columns:auto 1fr;align-items:center;background:transparent;border-color:transparent}
+#center-dialog .courtSide img{width:60px;height:60px;grid-row:1/4;object-fit:contain}
+#center-dialog .courtSide bdi{font-size:clamp(30px,4vw,52px);font-weight:850;line-height:1}
+.courtSide span,.scorePair strong{font-weight:750}
+.courtNote,.courtGame small,.courtNumbers dt,.scorePair small{color:var(--muted);font-size:.87rem}
+.courtNote{text-align:center;margin:8px 0}
+.courtLive:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#ed4555;margin:0 6px}
+.courtNumbers{grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}
+.courtNumbers div,.swing{border-radius:14px;padding:14px;background:var(--raised);border:1px solid var(--line);text-align:center;min-width:0}
+.courtNumbers dd{font-variant-numeric:tabular-nums;font-weight:800;font-size:1.32rem;margin:3px 0 0}
+.courtFilters{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}
+.courtFilters label{min-width:0;display:flex;flex-direction:column;gap:5px;justify-content:center}
+#center-dialog .courtFilters select,#center-dialog #courtSearch{width:100%;max-width:100%;min-height:44px;margin:0}
+#center-dialog #courtSearch{border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);padding:10px;font:inherit}
+.shotMap,.swing{margin:14px auto;max-width:760px;text-align:center}
+.shotMap svg,.swing svg{display:block;width:100%;max-height:52vh;margin:auto;direction:ltr}
+.shotMap svg{background:#13253b;border-radius:16px}
+.swing output{display:block;font-weight:800;font-variant-numeric:tabular-nums}
+#center-dialog .swing input{width:100%;accent-color:var(--blue);height:36px}
+.courtPair{grid-template-columns:repeat(2,minmax(0,1fr))}
+#center-dialog .courtGame{display:grid;width:100%;grid-template-columns:1fr auto;gap:4px;text-align:start;align-items:center;margin-bottom:6px}
+.courtGame bdi{grid-row:1/3;grid-column:2;font-weight:bold}
+.victory{color:#037055}.defeat{color:#ae3044}
+[data-theme=dark] .victory{color:#56dcc4}[data-theme=dark] .defeat{color:#ff9e9e}
+.courtActions,#courtList,.trend{display:flex;gap:8px;margin-block:12px;flex-wrap:wrap}
+#courtList{max-height:37vh;overflow:auto}
+.trend{overflow-x:auto;flex-wrap:nowrap;align-items:end}
+#center-dialog .trend button{min-width:38px;padding:5px;font-size:.85rem}
+.trend i{display:block;background:var(--blue);border-radius:5px 5px 2px 2px;margin-top:5px}
+#center-dialog .courtBoard table{min-width:0;width:100%;font-variant-numeric:tabular-nums}
+#center-dialog .courtBoard :is(td,th){padding:6px;text-align:center}
+#center-dialog .courtBoard .center-scroll{margin-block:10px}
+@media(max-width:750px){
+ .courtPair{grid-template-columns:1fr}
+ .courtWeek,.scorePair{gap:4px}
+ .courtWeek button{padding:9px 0;font-size:12px;border-radius:9px}
+ #center-dialog .courtBoard{padding:6px}
+ #center-dialog .courtSide{display:flex;flex-direction:column;justify-content:start;padding:4px;font-size:13px}
+ #center-dialog .courtSide span{min-height:2.75em;line-height:1.35}
+ #center-dialog .courtSide img{width:39px;height:39px}
+ .scorePair>div{font-size:13px}
+ .courtNumbers,.courtFilters{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .courtNumbers div{padding:8px 2px}
+ #center-dialog .courtBoard :is(td,th){font-size:12px;padding:4px}
+ #center-dialog .courtBoard tr>:first-child{min-width:0;width:auto}
+}
+.shotMap figcaption{display:flex;justify-content:center;gap:18px;margin-block:8px}
+.courtWeek button:disabled{opacity:.5;cursor:default}
+#center-dialog .courtActions [aria-pressed=true]{border-color:var(--blue);background:var(--soft)}
+.courtNumbers dt{overflow-wrap:anywhere}
+#center-dialog .trend button{min-width:48px}
+#center-dialog .trend small{display:block;margin-top:5px;color:var(--muted)}
+@media(min-width:751px){
+ #center-dialog #center-content:has(.courtBoard,.courtPair,.profileTabs,#courtSearch,#seasonRanks){max-width:1220px}
+ #center-dialog .courtSide{grid-template-columns:auto;justify-content:center}
+ #center-dialog .courtSide img{grid-column:1;grid-row:1/4;margin-inline-end:18px}
+ #center-dialog .courtSide:has(img:not([hidden])) :is(span,bdi,small){grid-column:2}
+ #center-dialog .courtBoard .scorePair{max-width:880px;margin:auto}
+ [data-profile-panel=overview] .courtNumbers{grid-template-columns:repeat(6,minmax(0,1fr))}
+ .courtNumbers:has(>div:nth-child(7):last-child){grid-template-columns:repeat(7,minmax(0,1fr))}
+}
+
+/* Daily edition, search and data graphics */
+#front .daily,#front .dayFacts,#front .dayFacts button,#front .spotlight,.splitForm,#recents{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#front .daily{justify-content:space-between;padding:2px 2px 2px 0}
+#front .daily>div:first-child{border-inline-start:4px solid var(--accent);padding-inline-start:14px}
+#front .daily small{font-size:12px;color:var(--muted);font-weight:700}
+#front .daily h2{font-size:clamp(24px,2.4vw,34px);line-height:1.08;font-weight:850}
+#front .dayFacts{gap:6px}
+#front .dayFacts button,#front .spotlight button,#recents button,.splitForm span{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface);font:600 14px Heebo,Arial,sans-serif;color:var(--ink);padding:9px 14px;gap:9px}
+#front .dayFacts button b{font-size:19px;color:var(--blue);line-height:1}
+#front .desk,#front .ticker,#front .quickLine{border-radius:15px}
+#front .spotlight{margin-top:8px;padding:12px 16px;gap:8px;background:linear-gradient(115deg,var(--surface),var(--raised))}
+#front .spotlight div{margin-inline-end:auto}
+#front .spotlight h2{font-size:17px}
+#front .spotlight small,#filterNote,.clubChart small{color:var(--muted);line-height:1.55}
+#front .spotlight button{direction:ltr}
+#front .dayFacts button:hover,#front .spotlight button:hover,#matches :is(button,a):hover,#recents button:hover{background:var(--raised);border-color:var(--blue)}
+#front .latest img,.teamWire img{aspect-ratio:16/10;object-fit:cover}
+#front :is(button,a):focus-visible,#center-content :is(a,button,select,input):focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
+#front .lead :is(button,a):focus-visible{outline-color:white}
+#center-dialog #globalQuery{display:block;width:100%;min-height:50px;padding:10px 16px;border:1px solid var(--line);border-radius:14px;background:var(--raised);color:var(--ink);font:500 17px Heebo,Arial,sans-serif}
+#matches section,#recents:not(:empty),.teamWire,.race,.clubChart{margin:16px 0;padding:16px;background:var(--surface);border-radius:16px;border:1px solid var(--line);min-width:0}
+#matches section>button,#matches section>a,.teamWire a{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;text-align:start;background:none;border:0;border-block-end:1px solid var(--line);color:var(--ink);padding:8px;text-decoration:none;overflow-wrap:anywhere;font:600 16px Heebo,Arial,sans-serif}
+#matches h3,#recents h3{font-size:16px;margin:0 0 6px;color:var(--blue)}
+#matches .person{margin:0;border:0;border-block-end:1px solid var(--line);border-radius:0}
+#recents{gap:6px}
+#recents h3{width:100%}
+#recents button{overflow-wrap:anywhere;max-width:100%}
+.statControls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:8px;margin-block:14px 8px}
+#center-dialog .statControls select{width:100%;min-width:0;min-height:46px;padding-inline:8px;font-size:16px}
+#rankRows summary{padding:10px 0;font-weight:700;cursor:pointer}
+#rankRows details[open] summary{color:var(--blue)}
+.race figcaption,.clubChart figcaption{font-size:18px;font-weight:750;margin-bottom:10px}
+.race>div{display:grid;grid-template-columns:minmax(85px,30%) 1fr minmax(42px,auto);gap:10px;align-items:center;min-height:38px;font-variant-numeric:tabular-nums}
+.race bdi{overflow-wrap:anywhere;font-weight:600}
+.race i{background:var(--raised);height:11px;border-radius:6px;overflow:hidden}
+.race i span{display:block;height:100%;background:var(--blue);border-radius:6px}
+.race div:nth-of-type(even) i span{background:#418ac4}
+.clubChart>div{display:flex;height:112px;gap:2px;background:linear-gradient(transparent 49%,var(--muted) 49% 50%,transparent 50%)}
+#center-dialog .clubChart button{flex:1;min-width:0;position:relative;border:0;background:none;padding:0}
+.clubChart button i{position:absolute;inset-inline:0;background:var(--blue);top:50%;border-radius:0 0 3px 3px}
+.clubChart .win i{background:#138877;bottom:50%;top:auto;border-radius:3px 3px 0 0}
+.clubChart button:hover{outline:1px solid var(--ink)}
+.splitForm{margin-block:12px}
+.splitForm b{font-size:18px}
+.splitForm bdi{color:var(--blue);margin-inline:8px}
+#mobileNav button[aria-current]{border-color:transparent;box-shadow:none;background:var(--raised);border-radius:12px}
+#mobileNav button{border:0}
+#mobileNav{gap:2px;box-shadow:0 -6px 24px #0001}
+@media(max-width:700px){
+ #front .daily{gap:5px}
+ #front .daily>div:first-child{padding-inline-start:9px}
+ #front .daily small{font-size:10px}
+ #front .daily h2{font-size:22px}
+ #front .dayFacts button{padding:7px 9px;font-size:13px;gap:4px}
+ #front .dayFacts button b{font-size:15px}
+ #front .dayFacts{gap:4px}
+ #front .spotlight{padding:10px}
+ #front .spotlight button{padding:7px 10px}
+ #front .pageTools{flex-wrap:wrap;gap:12px}
+ #front .pageTools button{min-height:44px}
+ #center-dialog :is(input,select){font-size:16px}
+ #matches section,.race,.clubChart{padding:12px}
+ #center-dialog .race>div{font-size:14px}
+ #mobileNav button{font-size:clamp(11px,3.2vw,13px);min-height:56px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .race span,.clubChart i{animation:arenaRise .25s ease-out;transform-origin:center}
+ @keyframes arenaRise{from{opacity:.4;transform:scaleY(.55)}}
+ #mobileNav button,#front .dayFacts button{transition:background-color .15s,color .15s}
+}
+@media(display-mode:standalone){#installArena{display:none}}
+#front .spotlight .nightOptions{display:flex;gap:6px;overflow:auto;scrollbar-width:thin;max-width:100%;min-width:0;flex:1 1 190px;margin:0;scroll-snap-type:x proximity}
+#front .nightOptions button{white-space:nowrap;scroll-snap-align:start}
+#front .ladder h2 bdi{font:800 14px system-ui;color:var(--muted)}
+#center-dialog .nightScore .match{width:100%;padding:12px;background:var(--raised);border:1px solid var(--line);border-radius:12px;color:var(--ink)}
+.nightScore .result{display:flex;gap:18px;justify-content:center;font:700 22px Heebo,Arial,sans-serif;direction:ltr}
+.nightScore .result b{margin-inline-start:8px}
+.nightScore img{height:26px;vertical-align:middle}
+#center-dialog #rankRows .center-table{white-space:normal;min-width:0;table-layout:fixed}
+#center-dialog #rankRows .center-table :is(th,td){min-width:0;white-space:normal;padding:9px 4px;overflow-wrap:anywhere}
+#center-dialog #rankRows .center-table :is(th,td):first-child{width:16%}
+#center-dialog #rankRows .center-table :is(th,td):last-child{width:23%}
+#center-dialog #rankRows button{width:100%;min-height:40px;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:500px){
+ #rankRows .gc-player-photo{display:none}
+ #center-dialog #rankRows .arena5-card{padding:8px}
+ #front .daily{gap:9px}
+ #front .daily small{display:block;direction:ltr}
+ #front .dayFacts button:only-child{margin-inline-start:auto}
+}
+#front .spotlight .nightOptions button{flex:none;min-width:max-content;padding-inline:14px}
+html[data-theme="light"] body #center-dialog #rankRows summary,
+html[data-theme="light"] body #center-dialog #rankRows summary bdi,
+html[data-theme="light"] body #center-dialog .center-table td.gc-points {
+ color:#751328;
+ background-color:#fff;
+}

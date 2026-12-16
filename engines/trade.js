@@ -78,8 +78,8 @@ function evaluate({sheet,out,inc,leaving,incoming,asOf,year}){
  const {apron,first,second,tax,taxTotal,cap,hardCap,standard,room}=sheet.rules;
  const after=apron-out+inc;
  const base=matchSalary({year,out,inc,apron,cap,room,count:leaving.length});
- if(base.limit==null||![first,second,tax,taxTotal,room,standard].every(Number.isFinite))
-  return {...base,state:'unknown',review:['missing'],blocked};
+ if(base.limit==null||cap!==164961000||tax!==200428000||first!==209015000||second!==221686000||![taxTotal,room,standard].every(Number.isSafeInteger))
+  return {...base,state:'unknown',limit:null,review:['missing'],blocked};
  for(const [list,total] of [[leaving,out],[incoming,inc]]){
   if(list.some(p=>!Number.isSafeInteger(p?.salary))||list.reduce((s,p)=>s+p.salary,0)!==total)review.push('missing');
  }
