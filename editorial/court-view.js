@@ -112,7 +112,7 @@ function createMatchday(ctx){
  const bios=new Map();
  function team(d){
   const club=canonicalTeam(d.name||''),rows=CourtModel.unique(d.roster,'id');
-  const {recent,upcoming,live,wins,margin}=form(d.games,d.id,Date.now());
+  const {results,recent,upcoming,live,wins,margin}=form(d.games,d.id,Date.now());
   const injured=ctx.players.filter(p=>canonicalTeam(p.team)===club&&p.status!=='Available');
   for(const p of rows){
    remember({id:p.id,name:p.displayName,team:club});
@@ -122,9 +122,10 @@ function createMatchday(ctx){
   return '<div class="courtActions"><button class="btn" data-game-favorite="'+esc(club)+'" aria-pressed="'+ctx.favorites.includes(club)+'">★ '+bi('מעקב','Follow')+'</button><button class="btn" data-arena-league>'+bi('חזרה לליגה','League')+'</button><button class="btn" data-caps="'+esc(club)+'">'+bi('חוזים ושכר','Contracts')+'</button>'+clubLink(club)+'</div>'+
    '<h2>'+teamLogo(club)+esc(teamName(club))+'</h2>'+note([d.season-1+'–'+d.season,bi('עונה סדירה · שעון ישראל','Regular season · Israel time'),'ESPN',d.partial?bi('מידע חלקי','Partial data'):''].filter(Boolean).join(' · '))+
    (recent.length?metrics([[bi('מאזן אחרון','Recent W–L'),wins+' – '+(recent.length-wins)],[bi('הפרש ממוצע','Avg margin'),margin.toFixed(1)],[bi('סגל','Roster'),rows.length||'—']]):'')+
+   ctx.experience.teamEdition(d,club,results)+courtStamp(d.updatedAt)+
    (live.length?'<h3>'+bi('עכשיו','Live')+'</h3>'+games(live):'')+
    '<div class="courtPair"><section><h3>'+bi('אחרונים · ניקוד הקבוצה ראשון','Recent · team score first')+'</h3>'+games(recent)+'</section><section><h3>'+bi('הבאים','Upcoming')+'</h3>'+games(upcoming)+'</section></div>'+
-   (injured.length?'<h3>'+bi('דיווחי פציעות','Injury reports')+'</h3>'+injured.map(p=>'<button class="chip" data-card="'+esc(playerKey(p))+'">'+esc(translatedName(p.name,p.athleteId))+' · '+esc(p.status)+'</button>').join(''):'')+
+   (injured.length?'<h3>'+bi('דיווחי פציעות','Injury reports')+'</h3>'+injured.map(p=>'<button class="chip" data-card="'+esc(playerKey(p))+'">'+esc(translatedName(p.name,p.athleteId))+' · '+esc(ctx.lang==='he'&&p.k&&p.k!=='other'?t(p.k):p.status)+'</button>').join(''):'')+
    '<h3>'+bi('סגל','Roster')+'</h3>'+(rows.length?centerTable([bi('שחקן','Player'),'#',bi('עמדה','Position'),bi('מעקב','Follow')],rows.map(p=>[playerLink(p),esc(p.jersey??'—'),esc(p.position||'—'),star(p.id)])):empty())+
    '<details><summary>'+bi('סטטיסטיקות קבוצה','Team statistics')+'</summary>'+ (list(d.stats).length?centerTable([bi('מדד','Stat'),bi('ערך','Value')],d.stats.map(x=>[esc(x.label||x.name),esc(x.value??'—')])):empty())+'</details>';
  }
@@ -148,10 +149,11 @@ function createMatchday(ctx){
    metrics([[bi('משחקים ביומן','Recorded games'),rows.length],...measures.map(k=>[statLabel(k),mean(rows,k)?.toFixed(1)])])+
    (full.length>5?centerTable([bi('כושר אחרון','Recent form'),...measures.map(statLabel)],[5,10].filter(n=>n<=full.length).map(n=>[n+' '+bi('משחקים','games'),...measures.map(k=>mean(full.slice(0,n),k)?.toFixed(1)??'—')])):'')+
    options('trendMetric',bi('מגמה · מהישן לחדש','Trend · oldest first'),measures.map(k=>[k,statLabel(k)]),measures[0])+
-   '<div class="trend" dir="ltr"></div>'+centerTable([bi('תאריך','Date'),...keys.map(statLabel)],rows.map(r=>['<button data-boxscore="'+r.id+'">'+esc(date(r.date))+' '+esc(r.opponent||'')+'</button>',...keys.map(k=>esc(r.values[k]??'—'))]));
+   '<div class="splitForm"></div><div class="trend" dir="ltr"></div>'+centerTable([bi('תאריך','Date'),...keys.map(statLabel)],rows.map(r=>['<button data-boxscore="'+r.id+'">'+esc(date(r.date))+' '+esc(r.opponent||'')+'</button>',...keys.map(k=>esc(r.values[k]??'—'))]));
   const select=body.querySelector('#trendMetric');
   select.onchange=()=>{
    const k=select.value,max=Math.max(1,...rows.map(r=>num(r.values[k])??0));
+   body.querySelector('.splitForm').innerHTML=ctx.experience.splitForm(full,k);
    body.querySelector('.trend').innerHTML=rows.slice().reverse().map(r=>{
     const v=num(r.values[k]),title=esc(date(r.date)+' · '+k+' '+(v??'—'));
     return '<button aria-label="'+title+'" title="'+title+'" data-boxscore="'+r.id+'">'+(v??'—')+'<i style="height:'+Math.max(0,80*v/max)+'px"></i><small>'+esc(new Date(r.date).toLocaleDateString('en-GB',{timeZone:'Asia/Jerusalem',day:'numeric',month:'numeric'}))+'</small></button>';
@@ -197,8 +199,9 @@ function createMatchday(ctx){
   const draw=k=>{
    const sorted=ranked(rows,k);
    el.innerHTML=(rows.some(r=>!Object.keys(r.values).length)?note(bi('אין נתוני עונה לכל השחקנים שנבחרו','Season data missing for some selections')):'')+options('arena-sort',bi('דירוג בעונה הסדירה · מהגבוה לנמוך','Regular season · descending'),keys.map(x=>[x,statLabel(x)]),k)+
+    ctx.experience.comparisonBars(sorted,statLabel(k))+
     centerTable(['#',bi('שחקן','Player'),statLabel(k)],sorted.map(r=>[r.rank??'—',playerLink({id:r.id,displayName:knownPlayers[r.id].name}),r.n??'—']))+
-    centerTable([bi('מדד','Metric'),...sorted.map(r=>knownPlayers[r.id].name)],keys.map(x=>[esc(statLabel(x)),...sorted.map(r=>esc(r.values[x]??'—'))]));
+    centerTable([bi('מדד','Metric'),...sorted.map(r=>esc(translatedName(knownPlayers[r.id].name,r.id)))],keys.map(x=>[esc(statLabel(x)),...sorted.map(r=>esc(r.values[x]??'—'))]));
    $('arena-sort').onchange=e=>draw(e.target.value);
   };
   draw(keys.includes('PTS')?'PTS':keys[0]);
@@ -210,7 +213,8 @@ function createMatchday(ctx){
   return header+(groups.map(c=>{
    const rows=list(c.players).map(x=>({...x,values:{v:x.raw??x.value}}));
    if(!rows.length)return '';
-   const sorted=ranked(rows,'v');
+   const sorted=ranked(rows,'v').filter(x=>x.n!==null);
+   if(!sorted.length)return '';
    const leader=sorted[0];
    return '<details class="arena5-card"><summary>'+esc(c.name)+' · '+esc(translatedName(leader.name,leader.id))+' <bdi>'+esc(leader.value??'—')+'</bdi></summary>'+
     centerTable([bi('מקום','Rank'),bi('שחקן','Player'),bi('ערך','Value')],sorted.map(x=>[x.rank??'—',playerLink({id:x.id,displayName:x.name}),esc(x.value??'—')]))+'</details>';

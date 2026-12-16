@@ -22,5 +22,20 @@
       "type": "image/png",
       "purpose": "any"
     }
+  ],
+  "description": "חדשות NBA, תוצאות, לוח משחקים ודיווחי פציעות בעברית",
+  "shortcuts": [
+    {
+      "name": "משחקים",
+      "url": "/?view=games"
+    },
+    {
+      "name": "דוח פציעות",
+      "url": "/?view=injuries"
+    },
+    {
+      "name": "חדשות",
+      "url": "/?view=news"
+    }
   ]
 }
