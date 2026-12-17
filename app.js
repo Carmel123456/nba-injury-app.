@@ -1299,6 +1299,29 @@ getRoute('/api/player-profile/:id',async(req,res)=>{
 const arenaBase='https://site.api.espn.com/apis/site/v2/sports/basketball/nba/';
 const sendStandings=publicFeed();
 getRoute('/api/arena/standings',async(req,res)=>{try{const standings=await centerFetch('arena:standings','https://site.api.espn.com/apis/v2/sports/basketball/nba/standings',300000);sendStandings(req,res,{...standings,updatedAt:centerCache.get('arena:standings')?.time},standings);}catch(e){res.status(503).json({error:'Standings unavailable'});}});
+/* Pre-game win chances: a simple, documented estimate from the standings (see editorial/odds-model.js).
+   Reads only the cached standings and the cached two-day schedule; one shared computation per minute. */
+const OddsModel=require('./editorial/odds-model');
+let oddsCache=null,oddsPending=null;
+async function buildOdds(){
+ const [standings,today,tomorrow]=await Promise.all([
+  centerFetch('arena:standings','https://site.api.espn.com/apis/v2/sports/basketball/nba/standings',300000),
+  loadSchedule(scheduleDay(0)),loadSchedule(scheduleDay(1))
+ ]);
+ const entries=courtList(standings?.children).flatMap(g=>courtList(g?.standings?.entries));
+ if(!entries.length)throw Error('No standings');
+ const {games,skipped}=OddsModel.pairGames([...today,...tomorrow],entries);
+ return {source:'ESPN',method:OddsModel.METHOD,updatedAt:Date.now(),skipped,games};
+}
+getRoute('/api/arena/win-probability',async(_req,res)=>{
+ try{
+  if(!oddsCache||Date.now()-oddsCache.time>60000){
+   oddsPending??=buildOdds().then(body=>{oddsCache={time:Date.now(),body};return body;}).finally(()=>{oddsPending=null;});
+   await oddsPending;
+  }
+  res.set('Cache-Control','private, max-age=60').json(oddsCache.body);
+ }catch(e){console.error('Win probability:',e.message);res.status(503).json({error:'Win probability unavailable'});}
+});
 getRoute('/api/arena/teams',async(req,res)=>{try{res.json(await centerFetch('arena:teams',arenaBase+'teams?limit=40',3600000));}catch(e){res.status(503).json({error:'Teams unavailable'});}});
 getRoute('/api/arena/team/:id',async(req,res)=>{
  const id=req.params.id;
