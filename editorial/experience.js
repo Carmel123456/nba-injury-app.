@@ -569,17 +569,17 @@ function nightDesk(rows){
 }
 async function scoringDesk(id){
  const g=matches().find(x=>String(x.id)===id&&x.completed);
- if(!g)return;
- const seq=arenaStart(bi('קלעי הלילה','Night scoring'));
+ if(!/^\d+$/.test(id))return;
+ const seq=arenaStart(bi('קלעי הלילה','Night scoring'),['night',String(id||'')]);
  cc.innerHTML=skeleton();
  try{
   const box=await arenaGet('boxscore/'+id);
   if(seq!==ctx.centerSeq||!cd.open)return;
   const rows=Experience.performers(box);
   if(!rows.length||String(box.id)!==id)throw Error();
-  cc.innerHTML='<div class="nightScore">'+gameMini(g)+'</div>'+courtStamp(box.updatedAt)+comparisonBars(rows.slice(0,5).map(p=>({...p,n:p.points})),statLabel('PTS'))+
+  cc.innerHTML='<div class="nightScore">'+(g?gameMini(g):'')+'</div>'+courtStamp(box.updatedAt)+comparisonBars(rows.slice(0,5).map(p=>({...p,n:p.points})),statLabel('PTS'))+
    centerTable([bi('שחקן','Player'),bi('קבוצה','Team'),statLabel('PTS')],rows.map(p=>[playerLink({id:p.id,displayName:p.name}),esc(p.team||'—'),p.points]));
- }catch{if(seq===ctx.centerSeq)cc.innerHTML='<p role="status">'+bi('נתוני הקלעים אינם זמינים כרגע','Scoring unavailable')+'</p>'+gameMini(g);}
+ }catch{if(seq===ctx.centerSeq)cc.innerHTML='<p role="status">'+bi('נתוני הקלעים אינם זמינים כרגע','Scoring unavailable')+'</p>'+(g?gameMini(g):'');}
 }
 function comparisonBars(rows,label){
  const data=rows.filter(r=>Number.isFinite(r.n)&&r.n>=0);
@@ -650,7 +650,7 @@ function bindLeaders(root,data,view){
  }).catch(()=>{if(out.isConnected)note.textContent=bi('שיוך לסגל אינו זמין. אפשר לסנן לפי מדד.','Roster unavailable. Metric filter still available.');});
 }
 async function smartFind(value){
- const seq=arenaStart(bi('חיפוש','Search'));
+ const seq=arenaStart(bi('חיפוש','Search'),['find',String(value||'').slice(0,64)]);
  const storage='arenaRecentQueries';
  cc.innerHTML='<input type="search" id="globalQuery" maxlength="64" autocomplete="off" aria-label="'+bi('חיפוש באתר','Search')+'" placeholder="'+esc($('siteQuery').placeholder)+'"><div id="recents"></div><div id="matches"></div>';
  const field=$('globalQuery'),root=$('matches'),recent=$('recents');
@@ -698,6 +698,10 @@ async function smartFind(value){
  if(feed('arena/directory'))build(feed('arena/directory'));
  complete=true;draw();
 }
+function installHelp(){
+   arenaStart(bi('הוספה למסך הבית','Add to Home Screen'),['install']);
+   cc.innerHTML='<section class="studio"><h2>NBA ARENA</h2></section><h3>iPhone · Safari</h3><p>'+bi('בתפריט השיתוף בחרו ״הוספה למסך הבית״ ואשרו.','Share → Add to Home Screen → Add.')+'</p><h3>Android · Chrome</h3><p>'+bi('פתחו את תפריט הדפדפן ובחרו ״התקנת אפליקציה״ או ״הוספה למסך הבית״.','Open the browser menu and choose Install app or Add to Home screen.')+'</p><p>'+bi('נתונים עדכניים דורשים חיבור לרשת.','Current data requires a network connection.')+'</p>';
+}
 function enableExperience(){
  let install;
  window.addEventListener('beforeinstallprompt',e=>{
@@ -714,10 +718,9 @@ function enableExperience(){
     const prompt=install;install=null;
     try{await prompt.prompt();await prompt.userChoice;return;}catch{}
    }
-   arenaStart(bi('הוספה למסך הבית','Add to Home Screen'));
-   cc.innerHTML='<section class="studio"><h2>NBA ARENA</h2></section><h3>iPhone · Safari</h3><p>'+bi('בתפריט השיתוף בחרו ״הוספה למסך הבית״ ואשרו.','Share → Add to Home Screen → Add.')+'</p><h3>Android · Chrome</h3><p>'+bi('פתחו את תפריט הדפדפן ובחרו ״התקנת אפליקציה״ או ״הוספה למסך הבית״.','Open the browser menu and choose Install app or Add to Home screen.')+'</p><p>'+bi('נתונים עדכניים דורשים חיבור לרשת.','Current data requires a network connection.')+'</p>';
+   installHelp();
   }
  });
 }
- return {dailyEdition,nightDesk,comparisonBars,teamEdition,splitForm,bindLeaders,smartFind,enableExperience};
+ return {dailyEdition,nightDesk,comparisonBars,teamEdition,splitForm,bindLeaders,smartFind,scoringDesk,installHelp,enableExperience};
 }
