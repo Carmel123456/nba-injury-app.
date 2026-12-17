@@ -10,6 +10,10 @@ const path=require('node:path');
 async function start(t,mode){
  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'arena-release-'));
  fs.writeFileSync(path.join(dir,'snapshot.json'),'{"list":[null]}');
+ if(mode==='restartPartial'){
+  const list=Array.from({length:25},(_,i)=>({id:String(i+1),team:'Boston Celtics',status:'Out',name:'Example '+i}));
+  fs.writeFileSync(path.join(dir,'snapshot.json'),JSON.stringify({t:Date.now(),list}));
+ }
  const child=spawn(process.execPath,['-e',`
  const handlers={},timeout=setTimeout;
  global.setTimeout=(fn,ms,...args)=>{
@@ -53,12 +57,13 @@ async function start(t,mode){
     return Response.json({statistics:{labels:['PTS'],splits:[{name:'Regular Season',stats:['12.0']}]}});
    }
    if(route==='injuries'){
-     if(process.env.MODE==='truncate'&&phase==='first'){
+     if((process.env.MODE==='truncate'&&phase==='first')||phase==='restored'){
        const injuries=Array.from({length:25},(_,i)=>({athlete:{id:String(i+1),displayName:'Example '+i},status:'Out'}));
        return Response.json({injuries:[{displayName:'Boston Celtics',injuries}]});
      }
      if(phase==='offline')throw Error('offline');
      const row={athlete:{id:'1',displayName:'Example'},status:phase==='first'?'Out':'Questionable'};
+     if(process.env.MODE==='batch'){row.details={type:'Ankle'};row.longComment='Update';}
      if(phase==='several'){row.details={returnDate:'2027-01-10'};row.longComment='Update';}
      if(phase==='partial')delete row.status;
      if(phase==='fallback'){delete row.status;row.type={description:'Questionable'};}
@@ -84,6 +89,7 @@ async function start(t,mode){
      return Response.json([{...sub,event_types:{}},{...sub,endpoint:sub.endpoint+'expired'},sub,{...sub,favorite_players:['2']}]);
    }
    if(route==='translation_cache'){
+     if(opts.method!=='POST')log.cacheReads=(log.cacheReads||0)+1;
      if(process.env.MODE==='cached')return Response.json([{translated_text:'שמור'}]);
      if(opts.method==='POST')log.writes.push(JSON.parse(opts.body).translated_text);
      return Response.json([]);
@@ -257,4 +263,29 @@ test('HTML compression preserves content, revalidation and encoding negotiation'
  const etag=gzip.headers.get('etag');
  assert.ok(etag);
  assert.notEqual(etag,identity.headers.get('etag'));
+});
+
+test('truncated injury source at restart cannot overwrite a recent complete snapshot',async t=>{
+ const {cmd,request}=await start(t,'restartPartial');
+ await cmd('small');
+ assert.equal((await request('/api/injuries')).status,503);
+ assert.equal((await cmd('state')).sent.length,0);
+ await cmd('restored');
+ const d=await (await request('/api/injuries')).json();
+ assert.equal(d.stale,false);
+ assert.equal(d.injuries[0].injuries.length,25);
+ assert.equal((await cmd('state')).sent.length,0);
+});
+
+test('a confirmed bulk cache miss avoids individual lookups and repeated translation quota',async t=>{
+ const {cmd,request}=await start(t,'batch');
+ const first=await cmd('state');
+ assert.equal(first.cacheReads,1);
+ assert.equal(first.translations,3);
+ assert.equal(first.reserved,3);
+ const translated=await (await request('/api/translations')).json();
+ assert.equal(translated['1'].comment,'דוגמה');
+ const after=await cmd('first');
+ assert.equal(after.cacheReads,1);
+ assert.equal(after.reserved,3);
 });

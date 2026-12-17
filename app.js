@@ -137,22 +137,15 @@ function eventText(e) {
 
 const advancedPrefs=process.env.ARENA_PREFERENCES==='1';
 const israelClock=()=>new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jerusalem',hour:'2-digit',minute:'2-digit'}).format(new Date());
-async function notifyAll(ev,bulletin=null) {
-  if(!pushReady||!dbUrl||!dbKey||process.env.DISABLE_PUSH==='1')return;
-  let after = '';
-  while (true) {
-    const subs = await db('?enabled=eq.true&order=endpoint&limit=100' + (after ? '&endpoint=gt.' + encodeURIComponent(after) : ''));
-    if (!Array.isArray(subs)||!subs.length) break;
-    for (const s of subs) {
-      if (!validSubscription(s)||![s.event_types,s.favorite_teams,s.favorite_players].every(v=>v==null||Array.isArray(v))) continue;
+function subscriptionMessages(s,ev,bulletin){
       const selected = ev.filter(e => (s.event_types || []).includes(e.t) &&
         (s.notification_mode === 'all' || (s.notification_mode === 'favorites' &&
           ((s.favorite_teams || []).includes(e.p.team) || (s.favorite_players || []).includes(e.p.id)))));
-      if(s.frequency!=='instant'||s.quiet_hours_enabled||sources.quiet(s.arena_preferences,israelClock()))continue;
+      if(s.frequency!=='instant'||s.quiet_hours_enabled||sources.quiet(s.arena_preferences,israelClock()))return [];
       if(bulletin){
-        if(!advancedPrefs||!s.arena_preferences?.[bulletin.kind])continue;
-        if(s.notification_mode!=='all' && !bulletin.teams.some(t=>s.favorite_teams?.includes(t)))continue;
-      }else if(!selected.length)continue;
+        if(!['all','favorites'].includes(s.notification_mode)||!advancedPrefs||!s.arena_preferences?.[bulletin.kind])return [];
+        if(s.notification_mode!=='all' && !bulletin.teams.some(t=>s.favorite_teams?.includes(t)))return [];
+      }else if(!selected.length)return [];
       // Group only after filtering so date-only subscribers still receive date changes.
       const grouped=new Map();
       const labels={new:'פציעה חדשה',chg:'שינוי סטטוס',rem:'הוסר מדוח הפציעות',date:'מועד חזרה',medical:'עדכון רפואי'};
@@ -167,24 +160,37 @@ async function notifyAll(ev,bulletin=null) {
       const msgs=bulletin?[bulletin.message]:grouped.size<=4?
         [...grouped.values()].map(({title,tag,player,team,lines})=>({title,tag,player,body:lines.join(' · ')+'\n'+team})) :
         [{title: 'דוח פצועים NBA', body: selected.length + ' שינויים בדוח הפצועים', tag: 'inj-batch'}];
-      for (const m of msgs) {
-        try { await webpush.sendNotification({endpoint:s.endpoint, keys:s.keys}, JSON.stringify(m), {timeout:10000}); }
-        catch (err) {
-          if ([404,410].includes(err.statusCode)) { await db(endpointQuery(s.endpoint), 'PATCH', {enabled:false}); break; }
-          console.error('push failed:', err.statusCode || 'network error');
-        }
-      }
-    }
-    if (subs.length < 100) break;
-    const last=subs.at(-1)?.endpoint;
-    if(!last||after===last)break;
-    after=last;
-  }
+      return msgs;
 }
+async function subscriptionsForDelivery(){
+ const rows=[];
+ let after='';
+ for(;;){
+  const page=await db('?enabled=eq.true&order=endpoint&limit=100'+(after?'&endpoint=gt.'+encodeURIComponent(after):''));
+  if(!Array.isArray(page))throw Error('Invalid subscription list');
+  for(const s of page){
+   if(validSubscription(s)&&s.enabled!==false&&[s.event_types,s.favorite_teams,s.favorite_players].every(v=>v==null||Array.isArray(v)))rows.push(s);
+  }
+  if(page.length<100)return rows;
+  const last=page.at(-1)?.endpoint;
+  if(!last||after===last)throw Error('Invalid subscription cursor');
+  after=last;
+ }
+}
+const delivery=require('./engines/delivery').outbox({
+ file:path.join(DATA,'push-outbox.json'),
+ enabled:()=>!!(pushReady&&dbUrl&&dbKey&&process.env.DISABLE_PUSH!=='1'&&process.env.ARENA_DEMO!=='1'),
+ subscriptions:subscriptionsForDelivery,messages:subscriptionMessages,
+ send:(s,m,TTL)=>webpush.sendNotification({endpoint:s.endpoint,keys:s.keys},JSON.stringify(m),{timeout:10000,TTL}),
+ disable:s=>db(endpointQuery(s.endpoint),'PATCH',{enabled:false})
+});
+function notifyAll(ev,bulletin=null){return Promise.resolve(delivery.enqueue(ev,bulletin,ev.length?previousPoll:null));}
+setInterval(function retryPush(){delivery.drain()?.catch(()=>console.error('Delivery retry failed'));},15000).unref();
 
 let cache = null;
 let prev = null;
 const snap = readJson(SNAP_FILE, null);
+let previousPoll=snap?.t??null;
 if (snap && snap.t<=Date.now() && Date.now()-snap.t<86400000 && Array.isArray(snap.list)&&snap.list.every(p=>p?.team&&typeof p.id==='string'&&p.status)) prev = new Map(snap.list.map((p) => [keyOf(p), p]));
 
 const missingOnce = new Set();
@@ -221,9 +227,11 @@ async function poll(){
     const report=secondary.value;
     // Never let a truncated league response trigger mass removals.
     let fresh=primary.status==='fulfilled';
-    if(fresh&&espnRaw){
+    if(fresh&&(espnRaw||prev)){
       const size=d=>d.injuries.reduce((sum,t)=>sum+t.injuries.length,0);
-      if(size(espnRaw)>=20&&size(primary.value)*2<size(espnRaw)){
+      // After a restart the normalized snapshot is the only complete baseline.
+      const expected=espnRaw?size(espnRaw):[...prev.values()].filter(p=>!p.officialOnly).length;
+      if(expected>=20&&size(primary.value)*2<expected){
         partialSince ||= Date.now();
         if(Date.now()-partialSince<600000)fresh=false;
         else {prev=null;missingOnce.clear();partialSince=0;}
@@ -277,9 +285,14 @@ async function poll(){
         if(e.t==='chg'&&prior?.reportAt&&!e.p.reportAt&&!(Date.parse(e.p.date)>prior.reportAt))return false;
         return !e.p.id.startsWith('official:');
       });
-      if (dbUrl && dbKey && ev.length) { console.log(ev.length + ' changes'); try { await notifyAll(ev); } catch (e) { console.error('notification delivery:', e.message); } }
+      if(dbUrl&&dbKey&&ev.length){
+        // Enqueue synchronously before advancing the snapshot. Slow push services
+        // must not delay the next injury poll.
+        void notifyAll(ev).catch(()=>console.error('Delivery deferred'));
+      }
     }
     prev = now;
+    previousPoll=fetchedAt;
     void refreshHebrewTranslations();
     writeJson(SNAP_FILE, { t:fetchedAt,list:[...now.values()] });
   } catch (e) {
@@ -760,7 +773,7 @@ async function translationDB(route, method = 'GET', body) {
   return text ? JSON.parse(text) : null;
 }
 
-async function translateHebrew(value) {
+async function translateHebrew(value,checked) {
   const source = String(value || '').replace(/\s+/g, ' ').trim();
 
   if (!source) return '';
@@ -782,7 +795,7 @@ async function translateHebrew(value) {
 
   const task = (async () => {
     try {
-      const saved = await translationDB(
+      const saved = checked?.has(hash)?[]:await translationDB(
         'translation_cache?source_hash=eq.' +
         hash +
         '&select=translated_text'
@@ -838,6 +851,8 @@ async function translateHebrew(value) {
       );
 
       if (!response.ok) {
+        await response.body?.cancel();
+        if([403,429].includes(response.status))translationQuotaUntil=Date.now()+900000;
         throw new Error('Google Translation HTTP ' + response.status);
       }
 
@@ -883,13 +898,13 @@ async function translateHebrew(value) {
   }
 }
 
-let hebrewTranslations = {};
+let hebrewTranslations = {}, translationVersion=1;
 let translationBusy = false;
 let lastTranslatedRaw = null;
 let lastTranslationScanAt = 0;
 
 async function warmTranslationMemory(texts) {
-  const missingHashes = [];
+  const missingHashes = [],checked=new Set();
   for (const raw of texts) {
     const source = String(raw || '').replace(/\s+/g, ' ').trim();
     if (!source || !/[A-Za-z]/.test(source)) continue;
@@ -907,6 +922,9 @@ async function warmTranslationMemory(texts) {
         unique.slice(i, i + 40).join(',') + ')'
       );
       if (!Array.isArray(rows)) continue;
+      if(rows.every(row=>typeof row?.source_hash==='string'&&typeof row.translated_text==='string'&&row.translated_text.trim())){
+        for(const hash of unique.slice(i,i+40))checked.add(hash);
+      }
       for (const row of rows) {
         if (typeof row?.source_hash === 'string' && typeof row?.translated_text === 'string' && row.translated_text.trim()) {
           memo(translationMemory, row.source_hash, newsroom.decodeHtml(row.translated_text));
@@ -914,6 +932,7 @@ async function warmTranslationMemory(texts) {
       }
     } catch { break; }
   }
+  return checked;
 }
 
 async function refreshHebrewTranslations() {
@@ -921,7 +940,8 @@ async function refreshHebrewTranslations() {
   if (translationBusy || !cache?.raw) return;
   const source=cache.raw;
   const hasMissing=Object.values(hebrewTranslations).some(v=>(v.sourceName&&!v.name)||(v.sourceDetail&&!v.detail)||(v.sourceComment&&!v.comment));
-  if(source===lastTranslatedRaw&&(!hasMissing||Date.now()-lastTranslationScanAt<300000))return;
+  const signature=crypto.createHash('sha256').update(JSON.stringify(source.injuries||[])).digest('hex');
+  if(signature===lastTranslatedRaw&&(!hasMissing||Date.now()-lastTranslationScanAt<300000))return;
 
   translationBusy = true;
 
@@ -936,7 +956,7 @@ async function refreshHebrewTranslations() {
         allTexts.push(injury.longComment || injury.shortComment || '');
       }
     }
-    await warmTranslationMemory(allTexts);
+    const checked=await warmTranslationMemory(allTexts);
 
     const next = {};
     for (const team of source.injuries || []) {
@@ -969,9 +989,9 @@ async function refreshHebrewTranslations() {
         const comment =
           injury.longComment || injury.shortComment || '';
 
-        const nameHe = await translateHebrew(name);
-        const detailHe = await translateHebrew(detail);
-        const commentHe = await translateHebrew(comment);
+        const nameHe = await translateHebrew(name,checked);
+        const detailHe = await translateHebrew(detail,checked);
+        const commentHe = await translateHebrew(comment,checked);
 
         if(translationPause>Date.now())return;
         next[id] = {
@@ -984,11 +1004,13 @@ async function refreshHebrewTranslations() {
         };
 
         hebrewTranslations[id] = next[id];
+        translationVersion++;
       }
     }
 
     hebrewTranslations = next;
-    lastTranslatedRaw = source;
+    translationVersion++;
+    lastTranslatedRaw = signature;
     lastTranslationScanAt = Date.now();
 
   } catch (error) {
@@ -999,7 +1021,7 @@ async function refreshHebrewTranslations() {
 }
 
 app.get('/api/translations', (req, res) => {
-  sendTranslations(req,res,hebrewTranslations);
+  sendTranslations(req,res,hebrewTranslations,translationVersion);
 });
 
 setTimeout(refreshHebrewTranslations, 5000);
@@ -1363,12 +1385,14 @@ async function listFlashLiteModels52(){
  if(!ranked.length)throw Error('Flash Lite model not found');
  return ranked;
 }
+let modelLookup52;
 async function ensureModelCandidates52(){
  pruneFailedModels52();
  const current=newsroom.normalizeModelName(newsModel52);
  if(current&&!failedModels52.has(current))return [current];
  newsModel52=null;
- const list=await listFlashLiteModels52();
+ modelLookup52??=listFlashLiteModels52().finally(()=>{modelLookup52=null;});
+ const list=await modelLookup52;
  newsModel52=list[0];
  newsHealth.model=newsModel52;
  return list;
@@ -1613,7 +1637,7 @@ function video54(v, parent={}) {
  return {id,title:v.headline||v.title||parent.headline||'',published:v.published||parent.published||'',image:v.thumbnail||parent.images?.[0]?.url||null,media,embed:'https://www.espn.com/core/video/iframe?id='+id};
 }
 /* 5.5 official YouTube uploads, shared cache; no search calls */
-let yt55Cache=null, yt55Task=null, yt55Attempt=0;
+let yt55Cache=null, yt55Task=null, yt55Attempt=-Infinity, yt55Next=0;
 const yt55Titles=new Map();
 async function yt55(path,params){
  const key=process.env.YOUTUBE_API_KEY;if(!key)throw Error('YouTube key missing');
@@ -1621,8 +1645,9 @@ async function yt55(path,params){
 }
 async function refreshYT55(){
  if(yt55Task)return yt55Task;
- if(Date.now()-yt55Attempt<300000)return yt55Cache;
+ if(Date.now()<yt55Next)return yt55Cache;
  yt55Attempt=Date.now();
+ yt55Next=yt55Attempt+300000;
  yt55Task=(async()=>{
  const list=await yt55('playlistItems',{part:'contentDetails',playlistId:'UUWJ2lWNubArHWmf3FIHbfcQ',maxResults:'50'});
  const ids=(list.items||[]).map(x=>x.contentDetails?.videoId).filter(x=>/^[\w-]{11}$/.test(x||''));
@@ -1631,14 +1656,35 @@ async function refreshYT55(){
  const rows=(data.items||[]).filter(v=>{const r=v.contentDetails?.regionRestriction||{};return v.status?.embeddable===true&&v.status?.privacyStatus==='public'&&v.snippet?.liveBroadcastContent==='none'&&(!r.allowed||r.allowed.includes('IL'))&&!r.blocked?.includes('IL')&&v.contentDetails?.contentRating?.ytRating!=='ytAgeRestricted'&&/highlight|full game|top \d+|best plays|recap/i.test(v.snippet?.title||'');}).map(v=>({id:v.id,title:v.snippet.title,source:'NBA / YouTube',provider:'youtube',published:v.snippet.publishedAt,image:v.snippet.thumbnails?.high?.url||v.snippet.thumbnails?.medium?.url,duration:v.contentDetails.duration,titleHe:yt55Titles.get(v.id)||null}));
  if(!rows.length)throw Error('No eligible videos');
  yt55Cache={videos:rows,updatedAt:Date.now(),source:'NBA / YouTube'};
- // Translate only a few new titles per cycle, using existing persistent cache.
- for(const v of rows.filter(v=>!v.titleHe).slice(0,5)){try{const t=await translateHebrew(v.title);if(t&&/[א-ת]/.test(t)){v.titleHe=t;yt55Titles.set(v.id,t);if(yt55Titles.size>200)yt55Titles.delete(yt55Titles.keys().next().value);}}catch{}}
+ // Never hold up playback for translation requests.
+ void translateTitles55(rows).catch(()=>console.error('Video translation unavailable'));
  return yt55Cache;
- })();try{return await yt55Task;}finally{yt55Task=null;}
+ })();
+ try{return await yt55Task;}
+ catch(e){
+  if(/^HTTP (403|429)$/.test(e.message))yt55Next=Date.now()+3600000;
+  throw e;
+ }finally{yt55Task=null;}
 }
-if(process.env.YOUTUBE_API_KEY)setTimeout(()=>refreshYT55().catch(e=>console.error('YouTube55:',e.message)),3000);
-if(process.env.YOUTUBE_API_KEY)setInterval(()=>refreshYT55().catch(e=>console.error('YouTube55:',e.message)),300000);
-getRoute('/api/arena/highlights',async(req,res)=>{try{if(!yt55Cache)await refreshYT55();if(!yt55Cache)return res.status(503).json({error:'Highlights unavailable'});res.json(yt55Cache);}catch(e){console.error('YouTube55:',e.message);if(yt55Cache)return res.json(yt55Cache);res.status(503).json({error:'Highlights unavailable'});}});
+async function translateTitles55(rows){
+ if(!dbUrl||!dbKey)return;
+ for(const v of rows.filter(v=>!v.titleHe).slice(0,5)){
+  if(yt55Cache?.videos!==rows||translationQuotaUntil>Date.now())break;
+  const title=await translateHebrew(v.title);
+  if(title&&/[א-ת]/.test(title)){
+   v.titleHe=title;
+   yt55Titles.set(v.id,title);
+   if(yt55Titles.size>200)yt55Titles.delete(yt55Titles.keys().next().value);
+  }
+ }
+}
+// Fetch only on demand. A failed attempt must not make an old result look fresh.
+getRoute('/api/arena/highlights',async(req,res)=>{
+ if(!process.env.YOUTUBE_API_KEY)return res.status(503).json({error:'Highlights unavailable'});
+ try{await refreshYT55();}catch{console.error('YouTube refresh failed');}
+ if(!yt55Cache||Date.now()-yt55Cache.updatedAt>=3600000)return res.status(503).json({error:'Highlights unavailable'});
+ res.json({...yt55Cache,stale:yt55Attempt>yt55Cache.updatedAt});
+});
 
 const seasonEnd = () => {
   const now=new Date();

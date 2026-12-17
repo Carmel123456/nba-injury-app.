@@ -6,7 +6,9 @@
   "scripts": {
     "start": "node app.js",
     "keys": "npx web-push generate-vapid-keys",
-    "test": "node --test"
+    "test": "node --test",
+    "preflight": "node scripts/check-release.cjs",
+    "smoke": "node scripts/check-release.cjs --post"
   },
   "engines": {
     "node": ">=22.13"
