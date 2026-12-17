@@ -332,7 +332,10 @@ app.use(express.json({ limit: '32kb' }));
 function publicFeed(){
  let last,encoded,revision;
  return (req,res,data,version)=>{
-  const body=version&&revision===version?last:JSON.stringify(data);
+  // A stable source revision also skips expensive normalization. Only
+  // evaluate lazy payload factories on a cache miss; existing callers still
+  // pass ordinary objects. The last encoded representation remains bounded.
+  const body=version&&revision===version?last:JSON.stringify(typeof data==='function'?data():data);
   if(body!==last){encoded=null;last=body;}
   revision=version;
   res.vary('Accept-Encoding').type('application/json').set('Cache-Control','private, no-cache');
@@ -1266,6 +1269,14 @@ function enrichBox(labels,values){
   return {...s,FGM:fgm,FGA:fga,FG_PCT:ratio(fgm,fga),FG3M:pm,FG3A:pa,FG3_PCT:ratio(pm,pa),FTM:ftm,FTA:fta,FT_PCT:ratio(ftm,fta),EFG_PCT:fgm!=null&&pm!=null?ratio(fgm+0.5*pm,fga):null,TS_PCT:fga!=null&&fta!=null?ratio(pts,2*(fga+0.44*fta)):null,AST_TO:ratio(ast,to,1)};
 }
 const {list:courtList}=require('./editorial/court-model');
+// A lightweight token does not retain an evicted upstream payload in the
+// representation cache. A refreshed source object always gets a new token.
+const feedVersions=new WeakMap();
+function feedVersion(entry,data){
+ if(!entry||entry.data!==data)return undefined;
+ if(!feedVersions.has(entry))feedVersions.set(entry,Symbol());
+ return feedVersions.get(entry);
+}
 const sendGame=publicFeed(),sendProfile=publicFeed(),sendTeam=publicFeed(),sendSchedule=publicFeed();
 getRoute('/api/boxscore/:id',async(req,res)=>{
   const id=req.params.id;
@@ -1279,16 +1290,19 @@ getRoute('/api/boxscore/:id',async(req,res)=>{
       centerCache.delete('game:'+id);
       throw Error('Invalid game');
     }
-    const box=j.boxscore||{};
-    const players=courtList(box.players).map(t=>({team:t.team,groups:courtList(t.statistics).map(g=>({labels:Array.isArray(g.labels)?g.labels:[],names:g.names||[],players:courtList(g.athletes).map(p=>({athlete:p.athlete,starter:p.starter,didNotPlay:p.didNotPlay,reason:p.reason||'',stats:p.didNotPlay?null:enrichBox(Array.isArray(g.labels)?g.labels:[],p.stats||[])})),totals:enrichBox(Array.isArray(g.labels)?g.labels:[],g.totals||[])}))}));
-    const completed=j.header?.competitions?.[0]?.status?.type?.completed===true;
-    const engineStats=require("./engines/stats");
-    if(licensedResults)for(const team of players)for(const group of team.groups)for(const p of group.players){
-      const normalized=engineStats.fromBox(id,completed,p.stats);
-      playerHistory.record(p.athlete?.id,normalized);
-      p.calculated=engineStats.aggregate([normalized]);
-    }
-    sendGame(req,res,{id,flow:licensedResults?engineStats.scoreChanges(courtList(j.plays)):undefined,updatedAt:centerCache.get('game:'+id)?.time,header:j.header||null,teams:courtList(box.teams).map(t=>({...t,statistics:courtList(t.statistics)})),players,leaders:j.leaders||[],plays:courtList(j.plays),gameInfo:j.gameInfo||null,videos:courtList(j.videos).map(v=>video54(v)).filter(Boolean),source:'ESPN'});
+    const entry=centerCache.get('game:'+id);
+    sendGame(req,res,()=>{
+      const box=j.boxscore||{};
+      const players=courtList(box.players).map(t=>({team:t.team,groups:courtList(t.statistics).map(g=>({labels:Array.isArray(g.labels)?g.labels:[],names:g.names||[],players:courtList(g.athletes).map(p=>({athlete:p.athlete,starter:p.starter,didNotPlay:p.didNotPlay,reason:p.reason||'',stats:p.didNotPlay?null:enrichBox(Array.isArray(g.labels)?g.labels:[],p.stats||[])})),totals:enrichBox(Array.isArray(g.labels)?g.labels:[],g.totals||[])}))}));
+      const completed=j.header?.competitions?.[0]?.status?.type?.completed===true;
+      const engineStats=require("./engines/stats");
+      if(licensedResults)for(const team of players)for(const group of team.groups)for(const p of group.players){
+        const normalized=engineStats.fromBox(id,completed,p.stats);
+        playerHistory.record(p.athlete?.id,normalized);
+        p.calculated=engineStats.aggregate([normalized]);
+      }
+      return {id,flow:licensedResults?engineStats.scoreChanges(courtList(j.plays)):undefined,updatedAt:entry?.data===j?entry.time:undefined,header:j.header||null,teams:courtList(box.teams).map(t=>({...t,statistics:courtList(t.statistics)})),players,leaders:j.leaders||[],plays:courtList(j.plays),gameInfo:j.gameInfo||null,videos:courtList(j.videos).map(v=>video54(v)).filter(Boolean),source:'ESPN'};
+    },feedVersion(entry,j));
   }catch(e){console.error('Boxscore:',e.message);res.status(503).json({error:'Boxscore unavailable'});}
 });
 getRoute('/api/player-profile/:id',async(req,res)=>{
@@ -1300,9 +1314,12 @@ getRoute('/api/player-profile/:id',async(req,res)=>{
       centerCache.delete('player:'+id);
       throw Error('Invalid player');
     }
-    const s=j.statistics||{};
-    const splits=courtList(s.splits).map(row=>({...row,values:Object.fromEntries((Array.isArray(s.labels)?s.labels:[]).map((l,i)=>[l,row.stats?.[i]??null]))}));
-    sendProfile(req,res,{id,updatedAt:centerCache.get('player:'+id)?.time,athlete:j.athlete||null,statistics:{...s,splits},gameLog:j.gameLog||null,source:'ESPN'});
+    const entry=centerCache.get('player:'+id);
+    sendProfile(req,res,()=>{
+      const s=j.statistics||{};
+      const splits=courtList(s.splits).map(row=>({...row,values:Object.fromEntries((Array.isArray(s.labels)?s.labels:[]).map((l,i)=>[l,row.stats?.[i]??null]))}));
+      return {id,updatedAt:entry?.data===j?entry.time:undefined,athlete:j.athlete||null,statistics:{...s,splits},gameLog:j.gameLog||null,source:'ESPN'};
+    },feedVersion(entry,j));
   }catch(e){console.error('Player profile:',e.message);res.status(503).json({error:'Player profile unavailable'});}
 });
 
