@@ -2266,6 +2266,18 @@ async function loadGames(force=false){
     calendarAt=Date.now();
   }finally{calendarBusy=false;refreshCalendar();}
 }
+function calendarGroups(rows){
+  const groups=new Map();
+  for(const g of rows){
+    const key=g.local||'';
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(g);
+  }
+  return [...groups];
+}
+function calendarDateText(day){
+  return day?gameFormat('calendarFull',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z')):bi('מועד טרם נקבע','Date TBD');
+}
 function gamesHTML(){
   const start=endYear()-1,months=Array.from({length:12},(_,i)=>new Date(Date.UTC(start,8+i,1)).toISOString().slice(0,7));
   if(demo)return '<section class="feedNote"><h2>'+t('games')+'</h2><p>'+bi('לוח המשחקים החי אינו כלול במאגר השמור. אפשר לעיין בסגלים ובעסקאות לפי קבוצה.','The saved edition excludes the live schedule. Explore team rosters and moves instead.')+'</p><button class="btn" data-hub="clubs">'+bi('קבוצות','Teams')+'</button></section>';
@@ -2277,13 +2289,16 @@ function gamesHTML(){
   const failed=daily?gameErrors.has(gameDate):calendarErrors.size>0;
   const parts=daily?[]:[...calendarParts.values()],gaps=parts.reduce((n,p)=>n+p.missing.length+p.skipped,0);
   const labels=['',bi('קדם עונה','Preseason'),bi('עונה סדירה','Regular season'),bi('פלייאוף','Playoffs')];
-  let html='<h2>'+t('games')+' · <bdi>'+start+'–'+endYear()+'</bdi></h2><div class="archive">'+
-    '<button class="btn" data-today>'+t('today')+'</button><button class="btn" aria-pressed="'+(calendarMode==='all')+'" data-entire>'+bi('כל העונה','Full season')+'</button>'+
-    '<input id="archiveDay" type="date" aria-label="'+bi('תאריך','Date')+'" min="'+start+'-09-01" max="'+endYear()+'-08-31" value="'+(calendarMode==='day'?gameDate:'')+'">'+
-    '<select aria-label="'+bi('חודש','Month')+'" id="archiveMonth"><option value="">'+bi('חודש','Month')+'</option>'+months.map(m=>'<option '+(calendarMode==='month'&&calendarMonth===m?'selected':'')+' value="'+m+'">'+new Intl.DateTimeFormat(lang==='he'?'he-IL':'en',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01'))+'</option>').join('')+'</select>'+
-    '<select id="courtState" aria-label="'+bi('מצב משחק','Status')+'">'+[['',bi('כל המשחקים','All games')],['in',bi('עכשיו','Live')],['post',bi('הסתיימו','Final')],['pre',bi('טרם התחילו','Upcoming')]].map(([k,v])=>'<option value="'+k+'" '+(courtState===k?'selected':'')+'>'+v+'</option>').join('')+'</select>'+
-    '<select aria-label="'+bi('קבוצה','Team')+'" id="archiveTeam"><option value="">'+bi('כל הקבוצות','All teams')+'</option>'+clubOptions(teamFilter)+'</select><button data-game-refresh class="btn">'+t('refresh')+'</button></div>'+
-    (calendarMode==='day'?Matchday.week(gameDate,start+'-09-01',endYear()+'-08-31'):'')+'<p class="muted">'+esc(deviceZone)+' · ESPN · '+rows.length+' '+t('games')+(parts.length?' · '+[1,2,3].map(k=>labels[k]+' '+(calendarParts.get(k)?.games.length??'…')).join(' · '):'')+'</p>'+
+  const monthText=month=>gameFormat('calendarMonth',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01T12:00:00Z'));
+  const selected=calendarMode==='day'?calendarDateText(gameDate):calendarMode==='month'?monthText(calendarMonth):start+'–'+endYear();
+  let html='<section class="scheduleHead"><div class="scheduleTitle"><div><h2>'+t('games')+'</h2><p>'+esc(selected)+'</p></div><button class="btn" data-today>'+t('today')+'</button></div>'+
+    '<div class="scheduleModes" role="group" aria-label="'+bi('טווח תאריכים','Date range')+'">'+[['day',bi('יום','Day')],['month',bi('חודש','Month')],['all',bi('עונה','Season')]].map(([mode,label])=>'<button type="button" class="btn" data-calendar-mode="'+mode+'" aria-pressed="'+(calendarMode===mode)+'">'+label+'</button>').join('')+'</div>'+
+    '<div class="archive scheduleDateControls">'+
+    (calendarMode==='day'?'<label>'+bi('בחירת תאריך','Choose a date')+'<input id="archiveDay" type="date" aria-label="'+bi('תאריך','Date')+'" min="'+start+'-09-01" max="'+endYear()+'-08-31" value="'+gameDate+'"></label>':
+     calendarMode==='month'?'<label>'+bi('בחירת חודש','Choose a month')+'<select aria-label="'+bi('חודש','Month')+'" id="archiveMonth">'+months.map(m=>'<option '+(calendarMonth===m?'selected':'')+' value="'+m+'">'+monthText(m)+'</option>').join('')+'</select></label>':'')+
+    '<label>'+bi('מצב המשחק','Game status')+'<select id="courtState" aria-label="'+bi('מצב משחק','Status')+'">'+[['',bi('כל המשחקים','All games')],['in',bi('עכשיו','Live')],['post',bi('הסתיימו','Final')],['pre',bi('טרם התחילו','Upcoming')]].map(([k,v])=>'<option value="'+k+'" '+(courtState===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'+
+    '<label>'+bi('קבוצה','Team')+'<select aria-label="'+bi('קבוצה','Team')+'" id="archiveTeam"><option value="">'+bi('כל הקבוצות','All teams')+'</option>'+clubOptions(teamFilter)+'</select></label><button data-game-refresh class="btn">'+t('refresh')+'</button></div>'+
+    (calendarMode==='day'?Matchday.week(gameDate,start+'-09-01',endYear()+'-08-31'):'')+'</section><p class="muted">'+bi('שעון ישראל','Israel time')+' · ESPN · '+rows.length+' '+t('games')+(parts.length?' · '+[1,2,3].map(k=>labels[k]+' '+(calendarParts.get(k)?.games.length??'…')).join(' · '):'')+'</p>'+
     (loading?skeleton():'')+(parts.some(p=>p.stale)?'<p role="status">'+bi('עדכון הלוח נכשל. מוצג עותק שמור.','Refresh failed. Cached schedule.')+'</p>':'')+(gaps||failed?'<p role="status">'+bi('כיסוי חלקי. ייתכן שחסרים משחקים.','Partial coverage. Some games may be missing.')+' '+(daily?'':[...calendarErrors].map(k=>labels[k]).join(', '))+'</p>':'')+
     '<small>'+bi('רק משחקים שפורסמו. TBD מציין מועד שטרם נקבע.','Published games only. TBD means time not confirmed.')+'</small>'+
     courtStamp(daily?gameTimes.get(gameDate):calendarParts.get(2)?.updatedAt);
@@ -2291,22 +2306,40 @@ function gamesHTML(){
   const pager=pages<2?'':'<div class="archive pager"><button class="btn" data-page="-1" '+(!calendarPage?'disabled':'')+'>'+bi('הקודם','Previous')+'</button><bdi>'+(calendarPage+1)+' / '+pages+'</bdi><button class="btn" data-page="1" '+(calendarPage===pages-1?'disabled':'')+'>'+bi('הבא','Next')+'</button></div>';
   html+=pager;
 
-html+='<div class="scoreGrid">';
-for(const g of data){if(teamFilter&&!g.teams.some(t=>canonicalTeam(t.name)===teamFilter))continue;const teams=(g.teams||[]).slice().sort((a,b)=>Number(a.side==='home')-Number(b.side==='home'));html+='<article class="game-card" data-state="'+(g.completed?'final':g.state==='in'?'live':'schedule')+'"><div class="muted '+(g.state==='in'?'game-live':'')+'">'+esc((g.local||'TBD')+' · '+(g.tbd?'TBD':gameTime(g.date))+' · '+gameStatus(g))+'</div>';
+const injuriesByTeam=new Map();
+for(const p of players){
+ if(p.status==='Available')continue;
+ const key=canonicalTeam(p.team);if(!injuriesByTeam.has(key))injuriesByTeam.set(key,[]);
+ injuriesByTeam.get(key).push(p);
+}
+for(const list of injuriesByTeam.values())list.sort((a,b)=>STATUS.indexOf(bucket(a))-STATUS.indexOf(bucket(b)));
+for(const [day,games] of calendarGroups(data)){
+html+='<section class="scheduleDayGroup">'+(calendarMode==='day'?'':'<h3 class="scheduleDayTitle">'+esc(calendarDateText(day))+'</h3>')+'<div class="scoreGrid">';
+for(const g of games){const teams=(g.teams||[]).slice().sort((a,b)=>Number(a.side==='home')-Number(b.side==='home'));html+='<article class="game-card" data-state="'+(g.completed?'final':g.state==='in'?'live':'schedule')+'"><div class="gameMeta"><span class="gameDateStatus '+(g.state==='in'?'game-live':'')+'">'+esc(gameStatus(g))+'</span><bdi>'+esc(g.tbd||!g.date?bi('שעה טרם נקבעה','Time TBD'):gameTime(g.date))+'</bdi></div>';
 for(const team of teams){const name=canonicalTeam(team.name),fav=gameFavorites.includes(name);html+='<div class="game-team">'+teamLogo(name)+'<strong><button class="gameClub" data-club-page="'+esc(name)+'">'+esc(teamName(name))+'</button> <small class="muted">'+esc(gw(team.side))+'</small></strong>'+(g.state==='pre'?'':'<span class="game-score">'+esc(team.score??'—')+'</span>')+'<button class="favorite '+(fav?'active':'')+'" data-game-favorite="'+esc(name)+'" aria-label="'+esc(gw('favorite')+' '+teamName(name))+'" aria-pressed="'+fav+'">'+(fav?'★':'☆')+'</button></div>';}
-html+='<details data-game-details="'+esc(g.id)+'" '+(gameOpen.has(g.id)?'open':'')+'><summary>'+esc(gw('injuries'))+' · '+bi('דוח נוכחי בלבד','Current report only')+'</summary><div class="game-injuries">';
-for(const team of teams){const name=canonicalTeam(team.name),rows=players.filter(p=>canonicalTeam(p.team)===name&&p.status!=='Available').sort((a,b)=>STATUS.indexOf(bucket(a))-STATUS.indexOf(bucket(b)));html+='<div><strong>'+esc(teamName(name))+'</strong> · '+(lastUpdated?rows.length:'—')+(rows.length?'<ul>'+rows.map(p=>'<li><button class="injury-player-link" data-card="'+esc(playerKey(p))+'">'+esc(translatedName(p.name,p.athleteId))+'</button> · '+esc(p.status==='Available'?bi('זמין','Available'):t(p.k))+(p.detail||p.reason?' · '+esc(p.detail?translatedDetail(p):reasonLabel(p.reason)):'')+(p.back&&Number.isFinite(Date.parse(p.back))?' · '+esc(t('return')+' (ESPN) '+returnInfo(p.back).date):'')+'</li>').join('')+'</ul>':'<p class="muted">'+esc(lastUpdated?gw('none'):t('loading'))+'</p>')+'</div>';}
+html+='<details data-game-details="'+esc(g.id)+'" '+(gameOpen.has(g.id)?'open':'')+'><summary>'+bi('דוח הפציעות הנוכחי','Current injury report')+'</summary><div class="game-injuries">';
+for(const team of teams){const name=canonicalTeam(team.name),rows=injuriesByTeam.get(name)||[];html+='<div><strong>'+esc(teamName(name))+'</strong> · '+(lastUpdated?rows.length:'—')+(rows.length?'<ul>'+rows.map(p=>'<li><button class="injury-player-link" data-card="'+esc(playerKey(p))+'">'+esc(translatedName(p.name,p.athleteId))+'</button> · '+esc(p.status==='Available'?bi('זמין','Available'):t(p.k))+(p.detail||p.reason?' · '+esc(p.detail?translatedDetail(p):reasonLabel(p.reason)):'')+(p.back&&Number.isFinite(Date.parse(p.back))?' · '+esc(t('return')+' (ESPN) '+returnInfo(p.back).date):'')+'</li>').join('')+'</ul>':'<p class="muted">'+esc(lastUpdated?gw('none'):t('loading'))+'</p>')+'</div>';}
 html+='</div></details><button class="btn" data-boxscore="'+esc(g.id)+'">'+esc(lang==='he'?'בוקס סקור וסטטיסטיקות':'Box score & statistics')+'</button></article>';}
-return html+'</div>'+pager;}
+html+='</div></section>';
+}
+return html+pager;}
 document.addEventListener('click',e=>{
   const day=e.target.closest('[data-court-day]')?.dataset.courtDay;
   if(day)calendarChange('day',day);
+  const mode=e.target.closest('[data-calendar-mode]')?.dataset.calendarMode;
+  if(mode==='day')calendarChange('day',gameDate);
+  else if(mode==='month')calendarChange('month',calendarMonth);
+  else if(mode==='all')calendarChange('all');
 });
 function calendarChange(mode,value){
+  const min=(endYear()-1)+'-09-01',max=endYear()+'-08-31';
+  if(!['day','month','all'].includes(mode))return;
+  if(mode==='day'&&(!/^\d{4}-\d{2}-\d{2}$/.test(value)||value<min||value>max||!Number.isFinite(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value))return;
+  if(mode==='month'&&(!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)||value<min.slice(0,7)||value>max.slice(0,7)))return;
   calendarMode=mode;calendarPage=0;
-  if(mode==='day')gameDate=value;
+  if(mode==='day'){gameDate=value;calendarMonth=value.slice(0,7);}
   if(mode==='month')calendarMonth=value;
-  renderPanel();loadGames();queueEntrySave();
+  renderPanel();loadGames();saveEntry();
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-game-favorite],[data-today],[data-entire],[data-game-refresh],[data-page]');
@@ -2457,12 +2490,21 @@ async function localProfile(id){
     if(seq!==centerSeq||!cd.open)return;
     const p=d.player;
     remember({id,name:p.name,team:d.team});
-    cc.innerHTML='<div class="localBio"><div class="person"><div class="who"><h2>'+esc(p.name)+'</h2><small>'+esc(teamName(d.team))+' · '+esc(p.position)+'</small></div>'+star(id)+'</div>'+
+    cc.innerHTML='<div class="localBio"><div class="person"><div class="who"><h2>'+esc(translatedName(p.name,id))+'</h2><small>'+esc(teamName(d.team))+' · '+esc(translatedPosition(p.position)||'—')+'</small></div>'+star(id)+'</div><div id="localStatsLink"></div>'+
       clubLink(d.team)+figures([[bi('דירוג שכר','Salary rank'),d.rank?'#'+d.rank:'—'],[bi('שכר העונה','Season salary'),p.salaries[0].value],[bi('עונות עם סכום','Priced seasons'),p.salaries.filter(s=>s.amount!=null).length],[bi('עסקאות','Moves'),d.transactions.length]])+
-      '<p dir="auto">'+esc([p.status,p.notes,p.restriction,p.until?bi('מועד העברה לפי המקור ','Reported eligibility date ')+p.until:''].filter(Boolean).join(' · '))+'</p>'+
+      '<p dir="auto">'+esc([lang==='he'&&p.status==='Active'?'פעיל':p.status,p.notes,p.restriction,p.until?bi('מועד העברה לפי המקור ','Reported eligibility date ')+p.until:''].filter(Boolean).join(' · '))+'</p>'+
       salaryBars(p.salaries)+centerTable([bi('עונה','Season'),bi('שכר','Salary'),bi('חלק מהתקרה','Cap share'),bi('תנאי','Term')],p.salaries.map(s=>[esc(s.season),'<bdi>'+esc(s.value)+'</bdi>',s.capShare==null?'—':(s.capShare*100).toFixed(1)+'%',esc(s.tag||'—')]))+
       '<h3>'+bi('עסקאות שדווחו העונה','Reported moves this season')+'</h3><div id="bioEvents"></div></div>';
     historyView($('bioEvents'),d);
+    if(!demo){
+      const target=$('localStatsLink'),team=canonicalTeam(d.team);
+      roster().then(dir=>{
+        if(seq!==centerSeq||!target?.isConnected)return;
+        const match=matching(dir.players.filter(x=>/^\d+$/.test(x.id)&&canonicalTeam(x.team)===team),p.name,team);
+        if(match)target.innerHTML='<button class="btn" data-profile="'+esc(match.id)+'">'+bi('פרופיל ביצועים וסטטיסטיקה','Performance profile & statistics')+' · ESPN</button>';
+        else target.textContent=bi('לא נמצא שיוך ודאי לנתוני ESPN.','No verified match to ESPN data.');
+      }).catch(()=>{});
+    }
   }catch{if(seq===centerSeq)cc.textContent=bi('אין נתונים זמינים','No data available');}
 }
 async function openProfile(id){if(/^nba:\d+$/.test(id))return localProfile(id);if(!/^\d+$/.test(id))return;clearInterval(centerTimer);centerGame=null;const seq=++centerSeq;const known=knownPlayers[id];centerOpen(bi('פרופיל שחקן','Player profile')+(known?' — '+translatedName(known.name,id):''),['player',id]);try{const d=await arenaGet('player-profile/'+id).catch(()=>null);
@@ -2824,7 +2866,21 @@ function coverPhoto(a){
   return match?'/editorial/'+({wide:'ld1920',james:'lb1920'}[match[1]]||match[1])+'.jpg':'';
 }
 const newsKey='arena/news-he',standingKey='arena/standings';
-const newsItems=()=>CourtModel.list(feed(newsKey)?.articles).filter(a=>{try{const u=new URL(a.url);return newsTitle(a)&&u.protocol==='https:'&&['espn.com','nba.com','hoopsrumors.com','theathletic.com','nytimes.com','marcstein.substack.com','x.com'].some(h=>u.hostname===h||u.hostname==='www.'+h);}catch{return false;}})||[];
+function uniqueNews(rows){
+ const urls=new Set(),headlines=new Set(),result=[];
+ for(const a of rows)try{
+   const u=new URL(a.url),title=newsTitle(a);
+   if(!title||u.protocol!=='https:'||!['espn.com','nba.com','hoopsrumors.com','theathletic.com','nytimes.com','marcstein.substack.com','x.com'].some(h=>u.hostname===h||u.hostname==='www.'+h))continue;
+   u.hash='';for(const key of [...u.searchParams.keys()])if(/^utm_/i.test(key))u.searchParams.delete(key);
+   const story=u.hostname.replace(/^www\./,'')==='espn.com'&&u.pathname.match(/\/story\/_\/id\/(\d+)/)?.[1];
+   const urlKey=story?'espn:'+story:u.href;
+   const headline=(a.source||u.hostname.replace(/^www\./,''))+'|'+String(a.originalTitle||title).normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim();
+   if(urls.has(urlKey)||headlines.has(headline))continue;
+   urls.add(urlKey);headlines.add(headline);result.push(a);
+ }catch{}
+ return result;
+}
+const newsItems=()=>uniqueNews(CourtModel.list(feed(newsKey)?.articles));
 function age(a){
   const time=Date.parse(a.published);
   if(!Number.isFinite(time))return a.source||'';
@@ -2871,7 +2927,7 @@ function quietEdition(){
  const title=failed?bi('עדכון החדשות לא זמין','News unavailable'):bi('אין כותרות חדשות כרגע','No recent headlines');
  return {pool:[],html:'<div class="storyText"><span class="kicker">NBA ARENA</span><h2 role="status">'+title+'</h2>'+
   '<button class="read" data-tab="games">'+bi('ללוח המשחקים והתוצאות','Schedule and results')+'</button></div>'+
-  '<div class="photo"><img class="leadPhoto" alt="" src="/editorial/court.jpg"></div>'};
+  '<div class="photo"><img class="leadPhoto" alt="" onerror="this.hidden=true" src="/editorial/court.jpg"></div>'};
 }
 function feature(){
   const list=newsItems();
@@ -2890,7 +2946,7 @@ function feature(){
   if(!choices.length)return quietEdition();
   const a=choices[slide%choices.length],src=coverPhoto(a)||'/editorial/court.jpg';
   return {a,pool,html:'<div class="storyText"><span class="kicker">'+(urgent(a)?bi('חדשות מתפרצות','BREAKING'):(archiveDay?bi('מהארכיון','ARCHIVE'):bi('ראשי','FEATURE')))+languageTag(a)+'</span><h2 dir="auto">'+esc(newsTitle(a))+'</h2><p dir="auto">'+esc((lang==='he'&&/[\u0590-\u05ff]/.test(a.descriptionHe||'')&&a.descriptionHe)||[a.source||'ESPN',a.reporter,age(a)].filter(Boolean).join(' · '))+'</p><a class="read" target="_blank" rel="noopener" href="'+esc(a.url)+'">'+bi('לכתבה המלאה','Read article')+' <span>→</span></a></div>'+
-    '<div class="photo">'+(src?'<img fetchpriority="high" decoding="async" '+(src.startsWith('/editorial/')&&src.includes('1920')?'srcset="'+esc(src.replace('1920','960'))+' 960w, '+esc(src)+' 1920w" sizes="(max-width: 620px) 60vw, 52vw"':'')+' class="leadPhoto" alt="" onerror="this.onerror=null;this.removeAttribute(&quot;srcset&quot;);this.src=&quot;/editorial/court.jpg&quot;" src="'+esc(src)+'">':'<img alt="" src="/icon-192.png">')+
+    '<div class="photo">'+(src?'<img fetchpriority="high" decoding="async" '+(src.startsWith('/editorial/')&&src.includes('1920')?'srcset="'+esc(src.replace('1920','960'))+' 960w, '+esc(src)+' 1920w" sizes="(max-width: 620px) 60vw, 52vw"':'')+' class="leadPhoto" alt="" onerror="if(this.dataset.fallback){this.hidden=true;return;}this.dataset.fallback=1;this.removeAttribute(&quot;srcset&quot;);this.src=&quot;/editorial/court.jpg&quot;" src="'+esc(src)+'">':'<img alt="" src="/icon-192.png">')+
     '<div class="dots">'+(choices.length>1?'<button data-pause aria-label="'+(pausedLead?bi('המשך החלפה','Resume'):bi('עצירת החלפה','Pause'))+'">'+(pausedLead?'▶':'Ⅱ')+'</button>':'')+choices.map((x,i)=>'<button aria-label="'+esc(newsTitle(x))+'" data-slide="'+i+'" aria-pressed="'+(x===a)+'"></button>').join('')+'</div></div>'};
 }
 function newsThumb(x){
@@ -2934,7 +2990,7 @@ function personal(){
   const rows=Array.from({length:7},(_,i)=>feed('games?date='+gameDay(i))?.games||[]).flat();
   const upcoming=rows.filter(g=>Array.isArray(g?.teams)&&g.teams.length===2&&g.teams.every(t=>t?.name)&&g.state==='pre'&&Date.parse(g.date)>=Date.now()&&g.teams.some(t=>gameFavorites.includes(canonicalTeam(t.name)))).slice(0,2);
   return '<section class="desk personal"><h2><span>☆</span>'+bi('המשחקים הקרובים שלי','My upcoming games')+'</h2>'+
-    (upcoming.length?upcoming.map(g=>gameMini(g)+'<small>'+esc(g.date&&Number.isFinite(Date.parse(g.date))?gameDateLabel(dateLocal(g.date)):'—')+'</small>').join(''):'<button data-tab="games">'+(gameFavorites.length?bi('אין משחקים קרובים במועדפים','No upcoming favorites'):bi('בחרו קבוצות מועדפות בלוח המשחקים','Choose favorites in Games'))+'</button>')+'</section>';
+    (upcoming.length?upcoming.map(g=>gameMini(g)+'<small>'+esc(g.date&&Number.isFinite(Date.parse(g.date))?gameDateLabel(dateLocal(g.date)):'—')+'</small>').join(''):'<button data-tab="games">'+(gameFavorites.length?bi('אין משחקים קרובים במועדפים','No upcoming favorites'):bi('בחרו קבוצות מועדפות בלוח המשחקים','Choose favorites in Games'))+'</button>')+'<button class="homeSaved" data-tab="favorites">'+bi('לכל המועדפים שלי','All my favorites')+' <span aria-hidden="true">'+(lang==='he'?'←':'→')+'</span></button></section>';
 }
 function splits(p){
   return '<div class="comparison"><span>'+bi('מדגם','Sample')+'</span><span>'+bi('ניצחונות','Win rate')+'</span><span>'+bi('הפרש ממוצע','Avg margin')+'</span>'+
@@ -3106,7 +3162,7 @@ function openEngines(initial='salary',startClub='Boston Celtics'){
   show(initial);
 }
 function studio(title,subtitle){
- return '<header class="studio"><div><small>NBA ARENA &nbsp; / &nbsp; GM</small><h2>'+esc(title)+'</h2><div>'+esc(subtitle)+'</div></div><button class="btn" data-hub="gm">GM Center</button></header>';
+ return '<header class="studio"><div><small>NBA ARENA &nbsp; / &nbsp; GM</small><h2>'+esc(title)+'</h2><div>'+esc(subtitle)+'</div></div><button class="btn" data-hub="gm">'+bi('מרכז הניהול','GM Center')+'</button></header>';
 }
 function figures(rows){
  return '<div class="figures">'+rows.map(([label,value])=>'<div><small>'+esc(label)+'</small><bdi>'+esc(String(value??'—'))+'</bdi></div>').join('')+'</div>';
@@ -3177,19 +3233,53 @@ async function draftDesk(){
   draw();
  }catch{if(seq===centerSeq)$('draftIndex').textContent=bi('הזכויות אינן זמינות','Rights unavailable');}
 }
+function portalGroups(gm){
+ const item=(attr,he,en,detailHe,detailEn)=>[attr,bi(he,en),bi(detailHe,detailEn)];
+ const section=(he,en,items)=>[bi(he,en),items];
+ return gm?[
+  section('סגל ושכר','Roster & payroll',[
+   item('data-hub="clubs"','קבוצות וסגלים','Teams & rosters','פתח סגל לפי קבוצה ועיין בפרופילי שחקנים','Browse team rosters and player profiles'),
+   item('data-51="caps"','חוזים ותקרת שכר','Contracts & salary cap','שכר מדווח, חוזים ומרווח לתקרה','Reported payroll, contracts and cap room'),
+   item('data-51="trade"','סימולטור טריידים','Trade simulator','בדוק תרחיש העברת שחקנים והשפעתו על השכר','Explore player swaps and payroll impact')
+  ]),
+  section('דראפט ונכסים','Draft & assets',[
+   item('data-51="draft"','מרכז הדראפט','Draft center','זכויות עתידיות ותוצאות דראפט היסטוריות','Future draft rights and historical draft results'),
+   item('data-hub="rights"','בחירות והחלפות דראפט','Picks & swaps','עיין בזכויות שבידי כל קבוצה','Browse the rights held by each team')
+  ]),
+  section('עסקאות וניתוח','Transactions & analysis',[
+   item('data-hub="history"','היסטוריית עסקאות','Transaction history','העברות והחתמות לפי קבוצה','Transfers and signings by team'),
+   item('data-hub="engines"','ניתוח שכר ותוצאות','Payroll & results analysis','ריכוז שכר, תוצאות ועומס משחקים','Salary concentration, results and workload')
+  ])
+ ]:[
+  section('ביצועי שחקנים','Player performance',[
+   item('data-51="leaders"','מובילי הליגה','League leaders','בחר מדד, עונה, קבוצה ועמדה','Choose a metric, season, team and position'),
+   item('data-arena-compare','השוואת שחקנים','Compare players','השווה ביצועים של שחקנים זה לצד זה','Compare player performance side by side'),
+   item('data-arena-rank','דירוג שחקנים','Rank players','הרכב דירוג לפי מדדים נבחרים','Build a ranking with selected metrics')
+  ]),
+  section('ביצועי קבוצות','Team performance',[
+   item('data-arena-league','טבלת הליגה ודירוג עוצמה','Standings & power rankings','מאזן הקבוצות והדירוגים','Team records and rankings'),
+   item('data-hub="impact"','השפעת הפציעות','Injury impact','השווה תוצאות עם שחקן ובלעדיו','Compare team results with and without a player'),
+   item('data-hub="engines"','ניתוח נתונים מתקדם','Advanced analytics','ריכוז שכר, תוצאות ועומס משחקים','Salary concentration, results and workload')
+  ]),
+  section('מדריך לנתונים','Statistics guide',[
+   item('data-extra60="glossary"','מילון מונחים','Glossary','הסבר קצר למדדים ולקיצורים מקצועיים','Definitions of metrics and basketball terms')
+  ])
+ ];
+}
 function portal(gm){
-  arenaStart(gm?bi('מרכז הניהול','GM Center'):bi('סטטיסטיקה וניתוח נתונים','NBA Intelligence'),[gm?'gm':'stats']);
-  const links=gm?[['data-51="caps"',bi('חוזים ותקרת שכר','Contracts and salary cap')],['data-51="trade"',bi('סימולטור טריידים','Trade simulator')],['data-51="draft"',bi('מרכז הדראפט','Draft center')]]:
-    [['data-51="leaders"',bi('מובילי הליגה','League leaders')],['data-arena-compare',bi('השוואת שחקנים','Compare players')],['data-arena-rank',bi('דירוג שחקנים','Rank players')],['data-arena-league',bi('טבלאות ודירוג עוצמה','Standings and power rankings')],['data-hub="impact"',bi('השפעת הפציעות','Injury Impact')],['data-extra60="glossary"',bi('מילון מונחים','Glossary')]];
-  if(gm)links.push(['data-hub="rights"',bi('בחירות והחלפות דראפט','Picks and swaps')],['data-hub="history"',bi('היסטוריית עסקאות','Transaction history')]);
-  links.push(['data-hub="engines"',bi('ניתוח נתונים וזכויות דראפט','Analytics and draft rights')]);
-  const tips=[bi('שכר, אופציות ומרווח לתקרה','Payroll, options and cap room'),bi('השפעת העסקה על הסגל והשכר','Measure roster and salary changes'),bi('לוח זכויות לכל הליגה','League-wide rights board'),bi('תרחישי מיקום לפי קבוצה','Team scenarios'),bi('חיפוש לפי שחקן או עסקה','Search by player or deal'),bi('נתוני הליגה ומקורות','League data and sources')];
-  cc.innerHTML=(gm?'<div class="office"><small>NBA ARENA &nbsp; / &nbsp; FRONT OFFICE</small><h2>'+bi('ניהול הסגל','Roster management')+'</h2><button class="btn" data-hub="clubs">'+bi('פרופילי הקבוצות','Team profiles')+' ↗</button></div>':'')+'<div class="menuList '+(gm?'officeLinks':'')+'">'+links.map(([attr,label],i)=>'<button '+attr+'>'+(gm?'<small>0'+(i+1)+'</small><strong>'+label+'</strong><em>'+tips[i]+'</em>':label)+' <span>'+(lang==='he'?'←':'→')+'</span></button>').join('')+'</div><p class="muted">'+(gm?bi('נתוני JJNBA הם הערכות. הסימולציה אינה אישור חוקיות לפי ה־CBA או דיווח על עסקה.','JJNBA totals are estimates. Simulations cannot certify CBA compliance or confirm a trade.'):bi('הדירוגים מסתמכים על הנתונים הזמינים. אין כאן תחזית פלייאוף.','Rankings use available data. No playoff projections.'))+'</p>';
+ arenaStart(gm?bi('מרכז הניהול','GM Center'):bi('סטטיסטיקות','Statistics'),[gm?'gm':'stats']);
+ const arrow=lang==='he'?'←':'→';
+ cc.innerHTML='<div class="arenaPortal">'+portalGroups(gm).map(([title,items])=>
+  '<section class="portalSection"><h2>'+esc(title)+'</h2><div class="portalGrid">'+items.map(([attr,label,detail])=>
+   '<button type="button" class="portalTile" '+attr+'><span class="portalCopy"><strong>'+esc(label)+'</strong><small>'+esc(detail)+'</small></span><span class="portalArrow" aria-hidden="true">'+arrow+'</span></button>').join('')+
+  '</div></section>').join('')+'<p class="portalNote">'+(gm?
+   bi('נתוני JJNBA הם הערכות. הסימולציה אינה אישור חוקיות לפי ה־CBA או דיווח על עסקה.','JJNBA totals are estimates. Simulations cannot certify CBA compliance or confirm a trade.'):
+   bi('הדירוגים מסתמכים על הנתונים הזמינים. אין כאן תחזית פלייאוף.','Rankings use available data. No playoff projections.'))+'</p></div>';
 }
 function localFront(d){
  const row=(action,label,value)=>'<button class="reportRow" '+action+'><span>'+esc(label)+'</span><small dir="auto">'+esc(value)+'</small></button>';
  const head=(action,title)=>'<button class="heading" '+action+'>'+title+'<span>←</span></button>';
- return '<div id="front"><div class="mainColumn"><section class="lead"><div class="storyText"><span class="kicker">GM CENTER</span><h2>'+bi('מי מוביל את דירוג השכר בליגה?','Who leads the salary rankings?')+'</h2><p>'+esc(d.top[0].name)+' · <bdi>'+usd(d.top[0].salary)+'</bdi></p><button class="read" data-51="caps">'+bi('לדירוג המלא','Full ranking')+' →</button></div><div class="photo"><img class="leadPhoto" alt="" src="/editorial/court.jpg"></div></section>'+
+ return '<div id="front"><div class="mainColumn"><section class="lead"><div class="storyText"><span class="kicker">GM CENTER</span><h2>'+bi('מי מוביל את דירוג השכר בליגה?','Who leads the salary rankings?')+'</h2><p>'+esc(d.top[0].name)+' · <bdi>'+usd(d.top[0].salary)+'</bdi></p><button class="read" data-51="caps">'+bi('לדירוג המלא','Full ranking')+' →</button></div><div class="photo"><img class="leadPhoto" alt="" onerror="this.hidden=true" src="/editorial/court.jpg"></div></section>'+
  '<section class="desk metricsBar">'+[[d.teams,bi('קבוצות','Teams'),'data-hub="clubs"'],[d.contracts,bi('משכורות','Salaries'),'data-51="caps"'],[d.rights,bi('רשומות דראפט','Draft records'),'data-51="draft"']].map(([count,title,action])=>'<button '+action+'><strong>'+count+'</strong>'+title+'</button>').join('')+'</section>'+
  '<div class="features"><section class="desk">'+head('data-hub="history"',bi('עסקאות אחרונות','Recent moves'))+d.transactions.map(t=>row('data-teamlog="'+esc(t.team)+'"',t.player,t.date)).join('')+'</section>'+
  '<section class="desk">'+head('data-hub="engines"',bi('ריכוז שכר','Salary concentration'))+d.concentration.map(t=>row('data-club-page="'+esc(t.team)+'"',teamName(t.team),(t.topThree*100).toFixed(1)+'%')).join('')+'</section>'+
@@ -3212,15 +3302,16 @@ function availability(){
 function homeHTML(){
   if(demo&&!feed('engines/brief'))return '<div id="front">'+waiting('engines/brief')+'</div>';
   if(!newsItems().length&&feeds.get(newsKey)?.error&&feeds.get(standingKey)?.error&&feed('engines/brief'))return localFront(feed('engines/brief'));
-  const story=feature(),rows=matches();
-  return '<div id="front"><div class="mainColumn">'+dailyEdition(rows)+
-    (feed(newsKey)?.stale?'<p role="status" class="feedNote">'+bi('עדכון החדשות נכשל. מוצגות כתבות שמורות.','News refresh failed. Showing saved articles.')+'</p>':'')+
-    '<section class="lead" aria-roledescription="'+bi('קרוסלה','carousel')+'" aria-label="'+bi('הכותרות המרכזיות','Top stories')+'">'+story.html+'</section><div data-block="today" class="nightBlock">'+ticker(rows)+nightDesk(rows)+'</div>'+
-    '<div class="quickLine"><button class="savedLink" data-tab="favorites"><span aria-hidden="true">★</span> '+bi('המועדפים שלי','Favorites')+'</button>'+
-    (lastUpdated?'<button class="pulse"  data-tab="injuries"><strong>'+bi('דוח הפציעות','Injury report')+'</strong><span>'+bi('בחוץ','Out')+' · '+counts().out+'</span><span>'+bi('בסימן שאלה','Questionable')+' · '+counts().q+'</span><bdi>'+gameTime(lastUpdated)+'</bdi></button>':'<button class="pulse" data-tab="injuries">'+t('injuries')+' · '+(noticeError?bi('לא זמין','Unavailable'):t('loading'))+'</button>')+'</div>'+
-    '<div class="features" data-block="explore">'+latest(story.a,story.pool)+'<section class="desk impact"><button class="heading" data-tab="injuries">'+bi('עדכוני כשירות','Availability')+'<span>←</span></button>'+availability()+'<button class="impactLink" data-hub="impact">'+bi('השפעת היעדרויות','Injury impact')+' ↗</button></section>'+
-    '<button class="desk gm" data-hub="gm"><img src="/editorial/playbook.svg" alt=""><strong>'+bi('מרכז הניהול','GM Center')+'</strong><span>'+bi('חוזים, טריידים, דראפט ותקרת שכר','Contracts, trades, draft and cap')+'</span></button></div></div>'+
-    '<aside>'+snapshot()+personal()+'<section class="desk shortcuts" data-block="quick"><h2>'+bi('היום ב־NBA','Today in the NBA')+'</h2><div class="arena5-actions">'+order().map(k=>'<button '+(k==='live'?'data-arena5-live':'data-51="'+k+'"')+'>'+esc(lang==='he'?homeSections60.find(x=>x[0]===k)[1]:({caps:'Contracts',draft:'Draft',search:'Players and trades',leaders:'Leaders',live:'Live games',highlights:'Highlights',news:'News'})[k])+'<span>←</span></button>').join('')+'</div></section></aside></div>'+
+  const story=feature(),rows=matches(),arrow=lang==='he'?'←':'→';
+  const totals=lastUpdated?counts():null;
+  const injurySummary=totals?'<div class="homeInjurySummary"><span>'+bi('בחוץ','Out')+' <b>'+totals.out+'</b></span><span>'+bi('בסימן שאלה','Questionable')+' <b>'+totals.q+'</b></span><small>'+bi('עודכן','Updated')+' <bdi>'+gameTime(lastUpdated)+'</bdi></small></div>':'';
+  return '<div id="front" class="briefHome"><div class="mainColumn">'+dailyEdition(rows)+
+    '<div data-block="today" class="nightBlock">'+ticker(rows)+nightDesk(rows)+'</div>'+
+    (feed(newsKey)?.stale?'<p role="status" class="feedNote homeNewsNote">'+bi('עדכון החדשות נכשל. מוצגות כתבות שמורות.','News refresh failed. Showing saved articles.')+'</p>':'')+
+    '<section class="lead" aria-roledescription="'+bi('קרוסלה','carousel')+'" aria-label="'+bi('הכותרות המרכזיות','Top stories')+'">'+story.html+'</section>'+
+    '<div class="features" data-block="explore">'+latest(story.a,story.pool)+'<section class="desk impact"><button class="heading" data-tab="injuries">'+bi('דוח הפציעות','Injury report')+'<span aria-hidden="true">'+arrow+'</span></button>'+injurySummary+availability()+'<button class="impactLink" data-hub="impact">'+bi('השפעת היעדרויות','Injury impact')+' ↗</button></section></div></div>'+
+    '<aside>'+snapshot()+personal()+'<button class="desk homeManagement" data-hub="gm"><span><strong>'+bi('מרכז הניהול','GM Center')+'</strong><small>'+bi('חוזים, טריידים ודראפט','Contracts, trades and draft')+'</small></span><span aria-hidden="true">'+arrow+'</span></button>'+
+    '<section class="desk shortcuts" data-block="quick"><h2>'+bi('קיצורי דרך','Shortcuts')+'</h2><div class="arena5-actions">'+order().map(k=>'<button '+(k==='live'?'data-arena5-live':'data-51="'+k+'"')+'>'+esc(homeShortcutLabel(k))+'<span aria-hidden="true">'+arrow+'</span></button>').join('')+'</div></section></aside></div>'+
     '<div class="pageTools"><button id="installArena">'+bi('הוספה למסך הבית','Install app')+'</button><button data-extra60="prefs">'+bi('התאמה אישית','Customize')+'</button><a href="/editorial/credits.html" target="_blank" rel="noopener">'+bi('צילומי ארכיון ורישיונות','Archive photography and licenses')+'</a><small>ESPN · '+bi('שעון ישראל','Israel time')+'</small></div>';
 }
 async function loadHome(){
@@ -3356,10 +3447,57 @@ cd.addEventListener('close',()=>{cc.querySelectorAll('[data-player54]').forEach(
 function highlights51(d){const rows=d.videos||[];setTimeout(()=>{const root=document.getElementById('gameVideos54');if(root)bindVideos54(root,rows);},0);return '<div id="gameVideos54" class="arena5-card"><h3>'+bi('תקציר המשחק','Game highlights')+'</h3>'+(rows.map((v,i)=>videoCard54(v,i,false)).join('')||bi('אין תקציר זמין למשחק כרגע','No highlight available yet'))+'</div>';}
 
 let directoryUI51=null,trade51=[];
-function searchResults51(q){const el=document.getElementById('results51');if(!el||!directoryUI51)return;const n=q.trim().toLowerCase();const rows=directoryUI51.players.filter(x=>(!document.getElementById('teamFilter52')?.value||x.teamId===document.getElementById('teamFilter52').value)&&playerMatch(x,n)).slice(0,40);el.innerHTML=(directoryUI51.partial?'<p>'+bi('חלק מהסגלים אינם זמינים','Some rosters unavailable')+'</p>':'')+directoryUI51.teams.filter(x=>n&&(x.name+' '+teamName(canonicalTeam(x.name))).toLowerCase().includes(n)).map(x=>'<button class="btn" data-arena-team="'+esc(x.id)+'">'+esc(teamName(canonicalTeam(x.name)))+'</button>').join('')+rows.map(x=>'<div class="row51">'+rosterLine(x,'<button data-trade51="'+esc(x.id)+'">'+bi('לטרייד','Trade')+'</button>')+'</div>').join('');}
+let playerDirectoryData=null,playerDirectoryPage=0;
+function playerDirectoryRows(data,q,team){
+ const rows=(Array.isArray(data?.players)?data.players:[]).filter(p=>/^(?:nba:)?\d+$/.test(p?.id)&&p.name&&(!team||canonicalTeam(p.team)===team)&&playerMatch(p,q));
+ return rows.slice().sort((a,b)=>translatedName(a.name,a.id).localeCompare(translatedName(b.name,b.id),lang)||String(a.id).localeCompare(String(b.id)));
+}
+function searchResults51(q){
+ const el=$('results51'),count=$('directoryCount');
+ if(!el||!count||!playerDirectoryData)return;
+ const team=$('teamFilter52')?.value||'',rows=playerDirectoryRows(playerDirectoryData,q.trim(),team);
+ const size=24,pages=Math.max(1,Math.ceil(rows.length/size));
+ playerDirectoryPage=Math.max(0,Math.min(pages-1,playerDirectoryPage));
+ const first=playerDirectoryPage*size,last=Math.min(first+size,rows.length);
+ count.textContent=rows.length?bi('מציג '+(first+1)+'–'+last+' מתוך '+rows.length+' שחקנים','Showing '+(first+1)+'–'+last+' of '+rows.length+' players'):bi('לא נמצאו שחקנים','No matching players');
+ const pager=pages>1?'<div class="directoryPager"><button class="btn" data-player-page="-1" '+(!playerDirectoryPage?'disabled':'')+'>'+bi('הקודם','Previous')+'</button><bdi>'+(playerDirectoryPage+1)+' / '+pages+'</bdi><button class="btn" data-player-page="1" '+(playerDirectoryPage>=pages-1?'disabled':'')+'>'+bi('הבא','Next')+'</button></div>':'';
+ el.innerHTML=(rows.length?'<div class="playerDirectoryGrid">'+rows.slice(first,last).map(p=>{
+  remember(p);
+  const club=canonicalTeam(p.team),name=translatedName(p.name,p.id);
+  const face=portrait(p.id)||teamLogo(club,true);
+  return '<article class="directoryPlayer"><button class="directoryPerson" data-profile="'+esc(p.id)+'">'+face+'<span><strong dir="auto">'+esc(name)+'</strong><small>'+esc(teamName(club))+' · '+esc(translatedPosition(p.position)||'—')+'</small><small>'+bi(/^nba:/.test(p.id)?'חוזה והיסטוריה':'פרופיל וסטטיסטיקה',/^nba:/.test(p.id)?'Contract & history':'Profile & statistics')+'</small></span></button>'+star(p.id)+'</article>';
+ }).join('')+'</div>'+pager:'<p class="feedNote">'+bi('אין שחקנים שתואמים לסינון.','No players match your filters.')+'</p>');
+}
+async function playerDirectory(state={}){
+ const seq=arenaStart(bi('שחקנים','Players'),['search']);
+ playerDirectoryData=null;playerDirectoryPage=Math.max(0,Number(state.playerPage)||0);
+ cc.innerHTML='<div class="directoryToolbar"><label>'+bi('חיפוש שחקן','Find a player')+'<input id="query51" type="search" maxlength="80" placeholder="'+bi('שם שחקן או קבוצה','Player or team name')+'" autocomplete="off"></label><label>'+bi('קבוצה','Team')+'<select id="teamFilter52"><option value="">'+bi('כל הקבוצות','All teams')+'</option>'+clubOptions('')+'</select></label></div><p id="directorySource" class="muted" role="status">'+t('loading')+'</p><p id="directoryCount" aria-live="polite"></p><div id="results51">'+skeleton()+'</div>';
+ const field=$('query51'),pick=$('teamFilter52'),source=$('directorySource');
+ field.value=String(state.playerSearch||'').slice(0,80);
+ let oldTeam=state.playerTeam||'';
+ if(TEAMS[oldTeam])pick.value=oldTeam;
+ const current=()=>seq===centerSeq&&cd.open&&field.isConnected;
+ let priority=0;
+ const show=(d,level)=>{
+  if(!current()||!Array.isArray(d?.players)||!d.players.length||level<priority)return;
+  priority=level;playerDirectoryData=d;
+  if(oldTeam&&!TEAMS[oldTeam]){
+   const found=d.teams?.find(x=>String(x.id)===String(oldTeam));
+   if(found&&TEAMS[canonicalTeam(found.name)]){pick.value=canonicalTeam(found.name);oldTeam='';}
+  }
+  const saved=d.provider==='JJNBA'||d.players.every(p=>String(p.id).startsWith('nba:'));
+  source.textContent=(saved?bi('סגל שמור · JJNBA','Saved roster · JJNBA')+(d.date?' · '+d.date:''):bi('סגלי ESPN','ESPN rosters'))+(d.partial?bi(' · כיסוי חלקי',' · Partial coverage'):'')+(d.stale?bi(' · ייתכן שאינו מעודכן',' · May be outdated'):'');
+  searchResults51(field.value);
+ };
+ if(directoryUI51)show(directoryUI51,directoryUI51.provider==='JJNBA'?1:2);
+ const snapshot=arenaGet('engines/roster').then(d=>show(d,1)).catch(()=>{});
+ const live=demo?Promise.resolve():roster().then(d=>show(d,d.provider==='JJNBA'?1:2)).catch(()=>{});
+ await Promise.allSettled([snapshot,live]);
+ if(current()&&!playerDirectoryData){source.textContent=bi('לא ניתן לטעון את הסגלים כרגע','Rosters unavailable');$('results51').innerHTML='<button class="btn" data-51="search">'+bi('נסו שוב','Try again')+'</button>';}
+}
 function tradeRender51(){const el=document.getElementById('trade51');if(!el)return;el.innerHTML='<h3>'+bi('מעבדת טריידים','Trade lab')+'</h3><p>'+bi('בחרו עד עשרה שחקנים משתי קבוצות או משלוש. סימולציה בלבד, ללא אישור חוקיות לפי ה־CBA.','Select up to ten players from up to three teams. CBA legality unknown.')+'</p>'+trade51.map(x=>'<div class="row51">'+playerLink({id:x.id,displayName:x.name})+' · '+esc(teamName(canonicalTeam(x.team)))+' <button aria-label="'+esc(bi('הסרת ','Remove ')+x.name)+'" data-remove51="'+esc(x.id)+'">'+bi('הסר','Remove')+'</button></div>').join('')+(trade51.every(t=>/^\d+$/.test(t.id))&&new Set(trade51.map(t=>t.teamId)).size===2?'<button data-compare51>'+bi('נתח טרייד','Analyze trade')+'</button>'+(tradeAI?'<button data-suggest>הצעת Gemini מתוך הבחירה</button><p id="suggestion" role="status"></p>':''):'')+'<div id="analysis51"></div>';}
 async function highlights53(){const seq=arenaStart(bi('תקצירי NBA','NBA highlights'),['highlights']);try{const d=await arenaGet('arena/highlights');if(seq!==centerSeq||!cd.open)return;const rows=d.videos||[];cc.innerHTML=(d.stale?'<p role="status">'+bi('מוצגים תקצירים שמורים.','Showing saved highlights.')+'</p>':'')+'<label class="arena5-card"><input type="checkbox" id="spoiler53"> '+bi('הסתר תוצאות מספריות ותמונות','Hide numeric scores and thumbnails')+'</label><p>'+bi('הסרטונים מתנגנים כאן באתר. ייתכן שהסרטון עצמו יכיל תוצאות.','Videos play here. Videos themselves may contain scores.')+'</p><div id="videos53"></div>';const draw=()=>{const root=document.getElementById('videos53');if(!root)return;root.innerHTML=rows.map((v,i)=>videoCard54(v,i,document.getElementById('spoiler53').checked)).join('')||bi('אין סרטונים זמינים מהמקור כרגע','No videos available from source');bindVideos54(root,rows);};$('spoiler53').checked=store.get('spoiler',false);$('spoiler53').onchange=()=>{store.set('spoiler',$('spoiler53').checked);draw();};draw();}catch(e){if(seq===centerSeq)cc.textContent=bi('התקצירים אינם זמינים כרגע','Highlights unavailable');}}
-async function screen51(kind){if(kind==='caps')return salaryCenter();if(kind==='trade')return tradeView();if(kind==='draft')return draftDesk();if(kind==='highlights')return highlights53();const seq=arenaStart(kind==='search'?bi('חיפוש וטריידים','Search & trades'):kind==='leaders'?bi('מובילי הליגה','League leaders'):bi('חדשות NBA','NBA news'),[kind]);try{if(demo&&kind==='news')throw Error('snapshot');const d=kind==='search'?await roster():await arenaGet(kind==='leaders'?'arena/leaders':'arena/news-he');if(seq!==centerSeq||!cd.open)return;if(kind==='search'){directoryUI51=d;for(const x of d.players)knownPlayers[x.id]={name:x.name,team:x.team};cc.innerHTML='<input id="query51" type="search" placeholder="'+bi('שם שחקן או קבוצה','Player or team name')+'" autocomplete="off"><button class="btn" data-51="trade">'+bi('פתיחת הסימולטור','Open simulator')+'</button><div id="trade51"></div><select id="teamFilter52"><option value="">כל הקבוצות</option>'+d.teams.map(t=>'<option value="'+esc(t.id)+'">'+esc(teamName(canonicalTeam(t.name)))+'</option>').join('')+'</select><div id="results51"></div>';tradeRender51();searchResults51('');}else if(kind==='leaders'){leaderView(d);}else{newsView(d);watchFeed(seq,d);}}catch(e){
+async function screen51(kind){if(kind==='search')return playerDirectory();if(kind==='caps')return salaryCenter();if(kind==='trade')return tradeView();if(kind==='draft')return draftDesk();if(kind==='highlights')return highlights53();const seq=arenaStart(kind==='leaders'?bi('מובילי הליגה','League leaders'):bi('חדשות NBA','NBA news'),[kind]);try{if(demo&&kind==='news')throw Error('snapshot');const d=await arenaGet(kind==='leaders'?'arena/leaders':'arena/news-he');if(seq!==centerSeq||!cd.open)return;if(kind==='leaders'){leaderView(d);}else{newsView(d);watchFeed(seq,d);}}catch(e){
  if(kind==='news'&&seq===centerSeq){
   try{
    const moves=await arenaGet('engines/moves');
@@ -3369,34 +3507,45 @@ async function screen51(kind){if(kind==='caps')return salaryCenter();if(kind==='
   }catch{}
  }
  if(seq===centerSeq)cc.textContent=bi('הנתונים אינם זמינים כרגע. נסה שוב.','Data unavailable. Try again.');}}
-document.addEventListener('input',e=>{if(e.target.id==='query51')searchResults51(e.target.value);});
+document.addEventListener('input',e=>{if(e.target.id==='query51'){playerDirectoryPage=0;searchResults51(e.target.value);saveEntry();}});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-51],[data-trade51],[data-remove51],[data-compare51]');if(!b)return;if(b.getAttribute('data-51'))return screen51(b.getAttribute('data-51'));if(b.dataset.trade51){const x=directoryUI51?.players.find(x=>x.id===b.dataset.trade51);if(x&&!trade51.some(t=>t.id===x.id)){if(trade51.length<10&&(new Set(trade51.map(t=>t.teamId)).size<3||trade51.some(t=>t.teamId===x.teamId)))trade51.push(x);else alert('ניתן לבחור עד עשרה שחקנים משלוש קבוצות לכל היותר');}tradeRender51();}else if(b.dataset.remove51){trade51=trade51.filter(x=>x.id!==b.dataset.remove51);tradeRender51();}else if(new Set(trade51.map(t=>t.teamId)).size===2){const el=document.getElementById('analysis51');const selected=trade51.slice();salarySummary(selected,el);el.textContent=bi('טוען נתונים','Loading');try{const d=await Promise.all(selected.map(x=>arenaGet('player-profile/'+x.id)));if(!el.isConnected||selected.some((x,i)=>trade51[i]?.id!==x.id))return;const vals=d.map(x=>x.statistics?.splits?.find(s=>s.displayName==='Regular Season')?.values||{});el.innerHTML=centerTable([bi('נתון','Stat'),...selected.map(x=>x.name)],['PTS','REB','AST','MIN','FG%'].map(k=>[esc(statLabel(k)),...vals.map(v=>esc(v[k]??'—'))]))+'<p>'+bi('הנתונים מאפשרים להשוות תרומה מקצועית; חוקיות והתאמה לסגל לא נבדקו.','Compare production; legality and roster fit not verified.')+'</p>';}catch(e){el.textContent=bi('נתונים חסרים','Data unavailable');}}});
 
-document.addEventListener('change',e=>{if(e.target.id==='teamFilter52')searchResults51(document.getElementById('query51').value);});
+document.addEventListener('change',e=>{if(e.target.id==='teamFilter52'){playerDirectoryPage=0;searchResults51($('query51').value);saveEntry();}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-player-page]');if(!b||!$('query51'))return;playerDirectoryPage+=Number(b.dataset.playerPage);searchResults51($('query51').value);saveEntry();$('directoryCount').scrollIntoView({block:'nearest'});});
 
 const existingTerms=[['TS%','אחוז קליעה אמיתי','מדד יעילות קליעה שמשקלל זריקות לשתיים, לשלוש ועונשין.'],['eFG%','אחוז קליעה אפקטיבי','נותן משקל נוסף לקליעות משלוש.'],['AST/TO','יחס אסיסטים לאיבודים','מספר האסיסטים ביחס למספר האיבודים.'],['+/-','פלוס מינוס','הפרש הנקודות של הקבוצה בזמן שהשחקן על המגרש.'],['PACE','קצב משחק','מספר הפוזשנים המשוער ל-48 דקות.'],['USG%','שיעור שימוש','אומדן חלקו של השחקן בסיומי התקפות כשהוא על המגרש.'],['PER','מדד יעילות','מדד משוקלל של תפוקה סטטיסטית לדקה.'],['ORTG','דירוג התקפי','נקודות ל-100 פוזשנים.'],['DRTG','דירוג הגנתי','נקודות שסופגים ל-100 פוזשנים.'],['NET RTG','דירוג נטו','ההפרש בין הדירוג ההתקפי להגנתִי.']];
-const homeSections60=[['caps','חוזים ושכר'],['draft','דראפט'],['search','חיפוש וטריידים'],['leaders','מובילי הליגה'],['live','מרכז LIVE'],['highlights','תקצירים'],['news','חדשות']];
+const homeSections60=[['caps','חוזים ושכר'],['draft','דראפט'],['search','שחקנים'],['leaders','מובילי הליגה'],['live','משחקים בשידור חי'],['highlights','תקצירים'],['news','חדשות']];
+function homeShortcutLabel(key){return lang==='he'?homeSections60.find(x=>x[0]===key)?.[1]||key:({caps:'Contracts',draft:'Draft',search:'Players and trades',leaders:'Leaders',live:'Live games',highlights:'Highlights',news:'News'})[key]||key;}
 const glossary60=[...existingTerms,...Experience.words.filter(([key])=>!existingTerms.some(x=>x[0]===key))];
 function prefs60(){try{return {quick:false,...(JSON.parse(localStorage.getItem('arenaHome60')||'{}')||{})};}catch{return {quick:false};}}
-const blocks={today:'משחקי היום',quick:'קיצורי דרך',explore:'מרכז הליגה'};
+const blocks={today:'משחקי היום',quick:'קיצורי דרך',explore:'חדשות ודוח פציעות'};
+function homeBlockLabel(key){return lang==='he'?blocks[key]:({today:'Today’s games',quick:'Shortcuts',explore:'News and injury report'})[key];}
 function blockOrder(){
   const saved=store.get('blockOrder',[]);
   return [...new Set([...(Array.isArray(saved)?saved:[]),...Object.keys(blocks)])].filter(k=>Object.hasOwn(blocks,k));
 }
-function applyHome60(){const p=prefs60();
-  const side=document.querySelector('#front aside'),main=document.querySelector('#front .mainColumn'),quick=document.querySelector('#front .shortcuts');
-  if(main&&quick&&side){
-    const custom=blockOrder().join()!=='today,quick,explore';
-    const parent=custom?main:side;
-    if(quick.parentNode!==parent)parent.append(quick);
-    main.classList.toggle('customOrder',custom);
-  }
-  document.querySelectorAll('[data-block]').forEach(el=>{
-    const k=el.dataset.block;
-    el.hidden=p[k]===false;
-    el.style.order=blockOrder().indexOf(k)+1;
-  });
-document.querySelectorAll('#front .arena5-actions button').forEach(b=>{const k=b.dataset['51']||(b.hasAttribute('data-arena5-live')?'live':'');b.hidden=p[k]===false;if(k)b.style.order=order().indexOf(k)+1;});}
+function applyHome60(){
+ const front=$('front');
+ if(!front)return;
+ const p=prefs60(),sequence=blockOrder(),shortcuts=order();
+ const side=front.querySelector('aside'),main=front.querySelector('.mainColumn'),quick=front.querySelector('.shortcuts');
+ if(main&&quick&&side){
+  const custom=sequence.join()!=='today,quick,explore';
+  const parent=custom?main:side;
+  if(quick.parentNode!==parent)parent.append(quick);
+  main.classList.toggle('customOrder',custom);
+ }
+ front.querySelectorAll('[data-block]').forEach(el=>{
+  const k=el.dataset.block;
+  el.hidden=p[k]===false;
+  el.style.order=sequence.indexOf(k)+1;
+ });
+ front.querySelectorAll('.arena5-actions button').forEach(b=>{
+  const k=b.dataset['51']||(b.hasAttribute('data-arena5-live')?'live':'');
+  b.hidden=p[k]===false;
+  if(k)b.style.order=shortcuts.indexOf(k)+1;
+ });
+}
 // Keep dynamic inputs named even after a panel refresh.
 const controlLabels=new MutationObserver(records=>{
  for(const record of records)for(const node of record.addedNodes){
@@ -3408,7 +3557,27 @@ const controlLabels=new MutationObserver(records=>{
 });
 controlLabels.observe(document.body,{subtree:true,childList:true});
 const homeObserver60=new MutationObserver(applyHome60);homeObserver60.observe($('panel'),{childList:true});
-function extraScreen(k){if(k==='glossary'){arenaStart('מילון NBA',['glossary']);cc.innerHTML='<input id="glossaryQuery60" type="search" placeholder="חיפוש מושג"><div id="glossaryList60"></div>';const draw=()=>{const q=$('glossaryQuery60').value.toLowerCase();$('glossaryList60').innerHTML=glossary60.filter(x=>x.join(' ').toLowerCase().includes(q)).map(x=>'<article class="arena5-card"><h3>'+esc(x[0]+' · '+x[1])+'</h3><p>'+esc(x[2])+'</p></article>').join('');};$('glossaryQuery60').oninput=draw;draw();}else{arenaStart(bi('התאמה אישית','Customize'),['prefs']);const p=prefs60();cc.innerHTML='<p>בחר מה יופיע בעמוד הבית במכשיר הזה.</p><h3>סדר האזורים</h3><div>'+blockOrder().map(id=>'<label class="arena5-card" style="display:flex;gap:12px;align-items:center"><input type="checkbox" data-pref60="'+id+'" '+(p[id]!==false?'checked':'')+'> '+blocks[id]+' <button class="btn" type="button" aria-label="העבר למעלה" data-up="'+id+'">↑</button></label>').join('')+'</div><h3>קיצורי דרך</h3>'+order().map(id=>homeSections60.find(x=>x[0]===id)).map(([id,label])=>'<label class="arena5-card" style="display:flex;gap:12px;align-items:center"><input type="checkbox" data-pref60="'+id+'" '+(p[id]!==false?'checked':'')+'> '+esc(label)+' <button class="btn" type="button" aria-label="העבר למעלה" data-up="'+id+'">↑</button></label>').join('');cc.querySelectorAll('[data-pref60]').forEach(x=>x.onchange=()=>{const p=prefs60();p[x.dataset.pref60]=x.checked;try{localStorage.setItem('arenaHome60',JSON.stringify(p));}catch{}applyHome60();});}}
+function extraScreen(k){
+ if(k==='glossary'){
+  arenaStart(bi('מילון NBA','NBA glossary'),['glossary']);
+  cc.innerHTML='<input id="glossaryQuery60" type="search" placeholder="'+bi('חיפוש מושג','Find a term')+'"><div id="glossaryList60"></div>';
+  const draw=()=>{
+   const q=$('glossaryQuery60').value.toLowerCase();
+   $('glossaryList60').innerHTML=glossary60.filter(x=>x.join(' ').toLowerCase().includes(q)).map(x=>'<article class="arena5-card"><h3>'+esc(x[0]+' · '+x[1])+'</h3><p>'+esc(x[2])+'</p></article>').join('');
+  };
+  $('glossaryQuery60').oninput=draw;draw();
+ }else{
+  arenaStart(bi('התאמה אישית','Customize'),['prefs']);
+  const p=prefs60();
+  const preference=(id,label)=>'<div class="homePref"><label><input type="checkbox" data-pref60="'+id+'" '+(p[id]!==false?'checked':'')+'> <span>'+esc(label)+'</span></label><button class="btn" type="button" aria-label="'+esc(bi('העבר למעלה: ','Move up: ')+label)+'" data-up="'+id+'">↑</button></div>';
+  cc.innerHTML='<p>'+bi('בחר מה יופיע בעמוד הבית במכשיר הזה.','Choose what appears on the home page on this device.')+'</p><h3>'+bi('סדר האזורים','Section order')+'</h3><div class="homePrefs">'+blockOrder().map(id=>preference(id,homeBlockLabel(id))).join('')+'</div><h3>'+bi('קיצורי דרך','Shortcuts')+'</h3><div class="homePrefs">'+order().map(id=>preference(id,homeShortcutLabel(id))).join('')+'</div>';
+  cc.querySelectorAll('[data-pref60]').forEach(x=>x.onchange=()=>{
+   const p=prefs60();p[x.dataset.pref60]=x.checked;
+   try{localStorage.setItem('arenaHome60',JSON.stringify(p));}catch{}
+   applyHome60();
+  });
+ }
+}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-extra60]');if(b)extraScreen(b.dataset.extra60);});
 
 document.addEventListener('click',async e=>{
@@ -3896,7 +4065,7 @@ async function seasonLog(id,fallback){
   year.onchange();
 }
 function leaderView(d){
-  cc.innerHTML='<label>שנת סיום העונה '+years('seasonChoice',2000,endYear(),endYear())+'</label><div id="seasonRanks"></div>';
+  cc.innerHTML='<div class="leaderSeason"><label for="seasonChoice">'+bi('שנת סיום העונה','Season end year')+'</label>'+years('seasonChoice',2000,endYear(),endYear())+'</div><div id="seasonRanks"></div>';
   const select=$('seasonChoice'),root=$('seasonRanks');
   function draw(d){
     bindLeaders(root,d,Matchday.leaders);
@@ -3905,7 +4074,7 @@ function leaderView(d){
     const y=select.value;
     root.textContent=t('loading');
     try{const data=+y===endYear()?d:await arenaGet('arena/leaders/'+y);if(select.value===y)draw(data);}
-    catch{if(select.value===y)root.textContent='הדירוג לעונה זו אינו זמין';}
+    catch{if(select.value===y)root.textContent=bi('הדירוג לעונה זו אינו זמין','Rankings unavailable for this season');}
   };
   draw(d);
 }
@@ -3941,7 +4110,7 @@ function saveEntry(){
  const state=window.history.state;
  if(!state?.nba)return;
  window.history.replaceState({...state,y:scrollY,centerY:cd.scrollTop,filter,injuryClub,query,selectedTeam,
-  playerSearch:$('query51')?.value||'',playerTeam:$('teamFilter52')?.value||'',globalSearch:$('globalQuery')?.value??state.route?.[1]??'',gameView:cd.querySelector('[data-center-view][aria-pressed=true]')?.dataset.centerView,profileView:cd.querySelector('[data-profile-tab][aria-pressed=true]')?.dataset.profileTab,gameDate,calendarMode,calendarMonth,calendarPage,teamFilter,courtState},'',entryURL(state));
+  playerSearch:$('query51')?.value||'',playerTeam:$('teamFilter52')?.value||'',playerPage:$('query51')?playerDirectoryPage:0,globalSearch:$('globalQuery')?.value??state.route?.[1]??'',gameView:cd.querySelector('[data-center-view][aria-pressed=true]')?.dataset.centerView,profileView:cd.querySelector('[data-profile-tab][aria-pressed=true]')?.dataset.profileTab,gameDate,calendarMode,calendarMonth,calendarPage,teamFilter,courtState},'',entryURL(state));
 }
 function navigateEntry(entry){
  const route=validRoute(entry.route);
@@ -3973,6 +4142,7 @@ function routeAction(route,state){
   case 'draft-year':return draftView(+arg);
   case 'gm':case 'stats':return portal(kind==='gm');
   case 'find':return globalSearch(state.globalSearch||arg);
+  case 'search':return playerDirectory(state);
   case 'live':return arena5Screen('live');
   case 'caps':return salaryCenter(arg);
   case 'glossary':case 'prefs':return extraScreen(kind);
@@ -4002,11 +4172,6 @@ async function restoreEntry(state){
  scrollTo(0,state.y||0);
  try{await result;}catch{}
  if(version!==restoreVersion)return;
- if(route?.[0]==='search'&&$('query51')){
-  $('query51').value=state.playerSearch||'';
-  if($('teamFilter52'))$('teamFilter52').value=state.playerTeam||'';
-  searchResults51($('query51').value);
- }
  if(route?.[0]==='game'&&state.gameView&&state.gameView!=='box')cc.querySelector('[data-center-view="'+CSS.escape(state.gameView)+'"]')?.click();
  if(route?.[0]==='player'&&state.profileView&&state.profileView!=='overview')cc.querySelector('[data-profile-tab="'+CSS.escape(state.profileView)+'"]')?.click();
  if(route&&cd.open)cd.scrollTop=state.centerY||0;
@@ -4098,7 +4263,7 @@ document.addEventListener('click',e=>{
     if(i<1)return;
     ids.splice(i-1,0,...ids.splice(i,1));
     store.set(block?'blockOrder':'homeOrder',ids);
-    const row=b.closest('label');
+    const row=b.closest('.homePref')||b.closest('label');
     row.previousElementSibling.before(row);
     applyHome60();
   }
@@ -4114,8 +4279,8 @@ document.addEventListener('change',e=>{
   const v=e.target.value;
   if(e.target.id==='archiveDay'&&v&&e.target.validity.valid)calendarChange('day',v);
   if(e.target.id==='archiveMonth')calendarChange(v?'month':'all',v);
-  if(e.target.id==='courtState'){courtState=v;calendarPage=0;renderPanel();}
-  if(e.target.id==='archiveTeam'){teamFilter=v;calendarPage=0;renderPanel();}
+  if(e.target.id==='courtState'){courtState=v;calendarPage=0;renderPanel();saveEntry();}
+  if(e.target.id==='archiveTeam'){teamFilter=v;calendarPage=0;renderPanel();saveEntry();}
 });
 function years(id,min,max,y){
   return '<select id="'+id+'" aria-label="שנה">'+Array.from({length:max-min+1},(_,i)=>'<option '+(max-i===y?'selected':'')+'>'+(max-i)+'</option>').join('')+'</select>';

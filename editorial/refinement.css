@@ -28,3 +28,139 @@
  .courtWeekNav button{flex:1}
 }
 @media(max-width:350px){#center-dialog .clubGrid{grid-template-columns:1fr}}
+
+/* Brief home: keep scores and the main story near the top; further data remains
+   in a quiet second row and the user's configurable shortcuts. */
+#front.briefHome{gap:16px;align-items:start}
+#front.briefHome .mainColumn,#front.briefHome aside{gap:14px;min-width:0}
+#front.briefHome .daily{order:-3;min-height:44px}
+#front.briefHome .daily>div:first-child{padding-inline-start:10px;border-inline-start-width:3px}
+#front.briefHome .daily h2{font-size:clamp(21px,2vw,29px);line-height:1.18}
+#front.briefHome .dayFacts{gap:6px}
+#front.briefHome .dayFacts button{padding:6px 11px;font-size:.82rem;min-height:44px;border-radius:10px}
+#front.briefHome .mainColumn:not(.customOrder)>[data-block="today"]{order:-2!important}
+#front.briefHome .homeNewsNote{order:-1;padding:10px 12px}
+#front.briefHome [data-block][hidden]{display:none!important}
+#front.briefHome .nightBlock{min-width:0}
+#front.briefHome .ticker{border:0}
+#front.briefHome .spotlight{padding:8px 12px;gap:6px;background:var(--surface)}
+#front.briefHome .spotlight h2{height:auto;padding:0;border:0;font-size:1rem}
+#front.briefHome .spotlight button{padding:6px 12px;min-height:44px;font-size:.82rem}
+#front.briefHome .lead{height:auto;min-height:208px;border-radius:14px}
+#front.briefHome .lead .storyText{width:60%;min-width:0;padding:clamp(14px,1.7vw,24px);gap:9px}
+#front.briefHome .lead .storyText h2{font-size:clamp(1.17rem,2vw,1.9rem);line-height:1.23;letter-spacing:0!important}
+#front.briefHome .lead .storyText p{font-size:.88rem;line-height:1.4}
+#front.briefHome .lead .storyText .read{padding:6px 12px;margin-top:3px}
+#front.briefHome .lead .photo{min-height:208px;flex:1 1 40%;min-width:0}
+#front.briefHome .lead .photo .leadPhoto{object-fit:cover}
+#front.briefHome .features{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+#front.briefHome .features>.desk{min-height:0}
+#front.briefHome .features>.latest{grid-column:auto}
+#front.briefHome .impact{direction:inherit}
+#front.briefHome .homeInjurySummary{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;padding:10px 14px;line-height:1.35;color:var(--muted);font-size:.88rem}
+#front.briefHome .homeInjurySummary b{font-size:1rem;color:var(--ink);font-variant-numeric:tabular-nums}
+#front.briefHome .homeInjurySummary small{margin-inline-start:auto}
+#front.briefHome .availability,#front.briefHome .impactLink{padding-block:9px}
+#front.briefHome .latest a{padding-block:10px}
+#front.briefHome .homeSaved{display:flex;width:calc(100% - 24px);margin:6px 12px 0;min-height:44px;justify-content:space-between;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--raised);color:var(--ink);font-weight:650;text-align:start}
+#front.briefHome .homeManagement{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:start;padding:14px 15px;min-height:78px;background:var(--surface);color:var(--ink)}
+#front.briefHome .homeManagement strong,#front.briefHome .homeManagement small{display:block}
+#front.briefHome .homeManagement strong{font-size:1rem;margin-block-end:4px}
+#front.briefHome .homeManagement>span:last-child,#front.briefHome .homeSaved>span:last-child{color:var(--blue);font-weight:750}
+#front.briefHome .homeManagement:hover,#front.briefHome .homeSaved:hover{background:var(--raised);border-color:var(--blue)}
+#front.briefHome .shortcuts h2{font-size:1rem}
+@media (max-width:990px){
+ #front.briefHome aside{margin-top:14px}
+}
+@media (max-width:650px){
+ #front.briefHome .mainColumn{gap:12px}
+ #front.briefHome .daily{gap:6px}
+ #front.briefHome .daily h2{font-size:23px}
+ #front.briefHome .dayFacts{justify-content:flex-start}
+ #front.briefHome .dayFacts button{padding:6px 10px}
+ #front.briefHome .lead{flex-direction:column-reverse;min-height:0}
+ #front.briefHome .lead .photo{width:100%;height:clamp(128px,34vw,176px);min-height:0;flex:none}
+ #front.briefHome .lead .storyText{width:100%;padding:10px 15px 15px;gap:7px}
+ #front.briefHome .lead .storyText h2{font-size:clamp(19px,5vw,25px)}
+ #front.briefHome .features{grid-template-columns:1fr}
+ #front.briefHome .homeInjurySummary small{margin-inline-start:0}
+}
+
+/* Management and statistics hubs use task categories rather than decorative
+   numbering or a large banner. Buttons retain the existing route actions. */
+#center-dialog .arenaPortal{max-width:1100px;margin:0 auto;display:grid;gap:20px}
+#center-dialog .portalSection{min-width:0}
+#center-dialog .portalSection h2{font-size:clamp(1.05rem,1.8vw,1.35rem);font-weight:750;margin:0 0 10px;padding:0;color:var(--ink);line-height:1.3}
+#center-dialog .portalGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:10px;align-items:stretch}
+html body #center-dialog .portalTile{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px;min-height:98px;border:1px solid var(--line);border-radius:13px;background:var(--surface);color:var(--ink);text-align:start;font:inherit;min-width:0;cursor:pointer}
+#center-dialog .portalTile:hover,#center-dialog .portalTile:focus-visible{border-color:var(--blue);background:var(--raised)}
+#center-dialog .portalCopy{display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}
+#center-dialog .portalCopy strong{font-size:clamp(1rem,1.5vw,1.13rem);font-weight:750;line-height:1.3}
+#center-dialog .portalCopy small{font-size:.87rem;color:var(--muted);line-height:1.45;font-weight:400}
+#center-dialog .portalArrow{display:grid;place-items:center;width:28px;height:28px;flex:none;border-radius:8px;background:var(--raised);color:var(--blue);font-size:1.15rem;font-weight:750}
+#center-dialog .portalNote{margin:0;padding:13px 15px;border-inline-start:3px solid var(--line);color:var(--muted);font-size:.88rem;line-height:1.55;background:var(--raised);border-radius:8px}
+#center-dialog .homePrefs{display:grid;gap:6px;margin-bottom:15px}
+#center-dialog .homePref{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
+#center-dialog .homePref label{display:flex;align-items:center;gap:11px;min-height:44px;text-align:start;cursor:pointer;flex:1}
+#center-dialog .homePref label>input[type=checkbox]{width:20px;height:20px;min-height:20px;accent-color:var(--blue);margin:0;flex:none}
+#center-dialog .homePref button{min-width:44px;min-height:44px}
+#center-dialog .leaderSeason{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-block:6px 16px}
+#center-dialog .leaderSeason label{font-weight:700}
+@media(min-width:850px){
+ #center-dialog .portalGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:530px){
+ #center-dialog .arenaPortal{gap:17px}
+ #center-dialog .portalGrid{grid-template-columns:1fr;gap:8px}
+ html body #center-dialog .portalTile{padding:13px;min-height:77px}
+ #center-dialog .portalCopy{gap:4px}
+}
+
+/* Calendar: explicit range controls and a single local-date heading per group. */
+.scheduleHead{padding:14px;border:1px solid var(--line);background:var(--surface);border-radius:12px;margin:0 0 14px}
+.scheduleTitle{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-block-end:12px}
+.scheduleTitle h2{margin:0 0 4px}
+.scheduleTitle p{margin:0;color:var(--muted);font-weight:650}
+.scheduleModes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:480px;margin:12px 0}
+.scheduleModes button.btn{min-height:44px;margin:0}
+.scheduleModes button[aria-pressed=true]{background:#09665e;color:#fff;border-color:#09665e}
+.scheduleDateControls{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));align-items:end;gap:10px!important;margin:12px 0!important}
+.scheduleDateControls label{display:grid;gap:5px;font-size:.86rem;font-weight:650;color:var(--muted);min-width:0}
+.scheduleDateControls :is(input,select,button){width:100%;max-width:100%;min-width:0;min-height:44px;margin:0!important}
+.scheduleDayTitle{font-size:1.02rem;padding:8px 0;margin:16px 0 4px;border-bottom:1px solid var(--line)}
+.scheduleDayGroup .scoreGrid{margin:10px 0 18px}
+.gameMeta{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;font-variant-numeric:tabular-nums;padding:0 0 8px;border-bottom:1px solid var(--line);margin-block-end:6px}
+.gameDateStatus{font-size:.85rem;font-weight:650;color:var(--muted)}
+.gameDateStatus.game-live{color:#de2845}
+.gameMeta>bdi{font-size:.88rem;font-weight:700}
+
+/* Dedicated, searchable player directory — not a trade builder. */
+#center-dialog .directoryToolbar{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;margin:4px 0 12px;align-items:end}
+#center-dialog .directoryToolbar label{min-width:0;display:grid;gap:5px;color:var(--muted);font-size:.86rem;font-weight:650}
+#center-dialog .directoryToolbar :is(input,select){width:100%;max-width:100%;min-width:0;min-height:44px;margin:0}
+#directoryCount{font-size:.9rem;font-weight:650;color:var(--ink);margin:8px 0}
+#center-dialog .playerDirectoryGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(265px,100%),1fr));gap:10px}
+#center-dialog .directoryPlayer{min-width:0;display:flex;align-items:center;gap:4px;background:var(--raised);border:1px solid var(--line);border-radius:10px;padding:7px}
+html body #center-dialog .directoryPerson{display:flex;flex:1;align-items:center;min-width:0;gap:10px;text-align:start;background:transparent;color:var(--ink);border:0;min-height:74px;padding:5px}
+#center-dialog .directoryPerson:hover strong{text-decoration:underline}
+#center-dialog .directoryPerson .team-logo,#center-dialog .directoryPerson .face{width:52px;height:44px;object-fit:contain;flex:0 0 52px}
+#center-dialog .directoryPerson span{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+#center-dialog .directoryPerson strong{font-size:1rem;line-height:1.25;color:var(--ink)}
+#center-dialog .directoryPerson small{font-size:.76rem;color:var(--muted)}
+#center-dialog .directoryPlayer .oneStar{min-width:40px;min-height:44px;flex:0 0 40px;font-size:1.2rem;color:var(--ink);background:transparent;border:0;margin:0}
+#center-dialog .directoryPlayer .oneStar[aria-pressed=true]{color:var(--blue)}
+.directoryPager{display:flex;align-items:center;justify-content:center;gap:12px;margin:16px auto}
+#localStatsLink:not(:empty){margin:10px 0}
+@media(max-width:550px){
+ .scheduleHead{padding:10px}
+ .scheduleDateControls{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #center-dialog .directoryToolbar{grid-template-columns:1fr}
+ #center-dialog .playerDirectoryGrid{grid-template-columns:1fr}
+}
+/* In an auto-height flex card the image must not depend on a percentage-height
+   intrinsic sizing cycle. Keep story text readable even if an asset fails. */
+#front.briefHome .lead .photo .leadPhoto{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover}
+#front.briefHome .lead .photo .leadPhoto[hidden]{display:none!important}
+#front.briefHome .lead:has(.leadPhoto[hidden]){display:block;min-height:0}
+#front.briefHome .lead:has(.leadPhoto[hidden]) .storyText{width:100%}
+#front.briefHome .lead:has(.leadPhoto[hidden]) .photo{min-height:0;height:38px;width:100%;container-type:normal}

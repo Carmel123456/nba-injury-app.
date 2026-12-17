@@ -652,14 +652,31 @@ function bindLeaders(root,data,view){
 async function smartFind(value){
  const seq=arenaStart(bi('חיפוש','Search'),['find',String(value||'').slice(0,64)]);
  const storage='arenaRecentQueries';
- cc.innerHTML='<input type="search" id="globalQuery" maxlength="64" autocomplete="off" aria-label="'+bi('חיפוש באתר','Search')+'" placeholder="'+esc($('siteQuery').placeholder)+'"><div id="recents"></div><div id="matches"></div>';
- const field=$('globalQuery'),root=$('matches'),recent=$('recents');
- let people=[],delay,complete=false;
+ cc.innerHTML='<input type="search" id="globalQuery" maxlength="64" autocomplete="off" aria-label="'+bi('חיפוש באתר','Search')+'" placeholder="'+esc($('siteQuery').placeholder)+'"><p id="findSource" class="muted" role="status"></p><div id="recents"></div><div id="matches"></div>';
+ const field=$('globalQuery'),root=$('matches'),recent=$('recents'),sourceNote=$('findSource');
+ let people=[],delay,complete=false,directoryShown;
  const lookup=(list,q,n)=>list.map(x=>[x,x.match(q)]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).slice(0,n).map(x=>x[0]);
  const clubs=Object.keys(TEAMS).map(name=>({name,match:Experience.index([name,teamCode(name),teamName(name)])}));
  const block=(title,items)=>items.length?'<section><h3>'+title+'</h3>'+items.join('')+'</section>':'';
+ function current(){return seq===ctx.centerSeq&&field.isConnected;}
  function build(directory){
+  if(directoryShown===directory)return;
+  directoryShown=directory;
   people=CourtModel.list(directory?.players).filter(p=>p.name&&p.id).map(p=>({p,match:Experience.index([p.name,translatedName(p.name,p.id),namesHE[p.name],teamName(p.team),p.team])}));
+  if(directory?.date)sourceNote.textContent=bi('סגל שמור · JJNBA · '+directory.date+' (ייתכן ששינויים אחרונים חסרים)','Saved roster · JJNBA · '+directory.date+' (recent changes may be missing)');
+  else if(directory?.partial)sourceNote.textContent=bi('סגל ESPN חלקי · ייתכן שחסרים שחקנים','Partial ESPN roster · some players may be missing');
+  else if(directory?.time)sourceNote.textContent=bi('סגל ESPN','ESPN roster');
+  else sourceNote.textContent=bi('תוצאות ראשוניות מדוח הפציעות עד לטעינת הסגל','Initial results from the injury report while the roster loads');
+ }
+ function updateDirectory(){
+  if(!current())return;
+  const live=feed('arena/directory');
+  const saved=feed('engines/roster');
+  // Live results are authoritative when available. The bundled roster offers
+  // immediately useful, explicitly dated coverage while the 30-team feed loads.
+  if(CourtModel.list(live?.players).length)build(live);
+  else if(CourtModel.list(saved?.players).length)build(saved);
+  draw();
  }
  function draw(){
   if(seq!==ctx.centerSeq||!field.isConnected)return;
@@ -691,12 +708,21 @@ async function smartFind(value){
   if(e.target.closest('button,a'))store.set(storage,Experience.recent(store.get(storage,[]),field.value));
  },true);
  field.focus();
- build(feed('arena/directory')||{players:ctx.players.map(p=>({...p,id:p.athleteId}))});
+ const available=[feed('arena/directory'),feed('engines/roster')].find(d=>CourtModel.list(d?.players).length);
+ build(available||{players:ctx.players.map(p=>({...p,id:p.athleteId}))});
  draw();
- await Promise.all([refreshFeed('arena/directory'),refreshFeed(newsKey),refreshFeed(standingKey)]);
- if(seq!==ctx.centerSeq)return;
- if(feed('arena/directory'))build(feed('arena/directory'));
- complete=true;draw();
+ // Each source can finish independently. Don't put a fast local roster, news
+ // or standings behind a slow 30-roster upstream request (or vice versa).
+ await Promise.allSettled([
+  CourtModel.list(feed('arena/directory')?.players).length?Promise.resolve():refreshFeed('engines/roster').then(updateDirectory),
+  refreshFeed('arena/directory').then(updateDirectory),
+  refreshFeed(newsKey).then(draw),
+  refreshFeed(standingKey).then(draw)
+ ]);
+ if(!current())return;
+ complete=true;
+ if(!directoryShown?.time&&!directoryShown?.date&&!directoryShown?.partial)sourceNote.textContent=bi('לא ניתן לטעון את הסגל · מוצגים שחקנים מדוח הפציעות בלבד','Roster unavailable · injury-report players only');
+ draw();
 }
 function installHelp(){
    arenaStart(bi('הוספה למסך הבית','Add to Home Screen'),['install']);
