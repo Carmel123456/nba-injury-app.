@@ -1903,7 +1903,7 @@ function editorialBundle(name,files,separator){
   res.send(body);
  });
 }
-editorialBundle('arena.css',['site.css','pro.css','court.css'],'\n');
+editorialBundle('arena.css',['site.css','pro.css','court.css','refinement.css'],'\n');
 editorialBundle('arena.js',['experience.js','court-model.js','court-view.js'],'\n;\n');
 app.use('/editorial',express.static(path.join(__dirname,'editorial'),{index:false,maxAge:'1h'}));
 const impact=require('./impact');
@@ -2000,31 +2000,61 @@ getRoute('/api/arena/season/:type',async(req,res)=>{
 });
 
 // The roster provider's current portrait endpoint. Limit cache size and parallel downloads.
-const portraits=new Map(),portraitQueue=[];
+// Keep the 96 settled entries separate from work in flight. Evicting a slow
+// download under a busy roster must not trigger another download for that ID.
+const portraits=new Map(),portraitPending=new Map(),portraitQueue=[];
 let downloading=0;
+async function portraitSlot(){
+  if(downloading<5){downloading++;return;}
+  await new Promise(resolve=>portraitQueue.push(resolve));
+}
+function releasePortraitSlot(){
+  // Transfer ownership directly to a waiting download, without briefly exposing a free slot.
+  if(portraitQueue.length)portraitQueue.shift()();
+  else downloading--;
+}
 async function portrait(id){
-  if(downloading>=5)await new Promise(resolve=>portraitQueue.push(resolve));
-  downloading++;
+  await portraitSlot();
   try{
     const r=await fetch('https://a.espncdn.com/i/headshots/nba/players/full/'+id+'.png',{redirect:'error',signal:AbortSignal.timeout(8000)});
     if(!r.ok||!r.headers.get('content-type')?.startsWith('image/png'))throw Error();
     const data=await boundedBody(r,800000);
     if(data.length>800000||data.toString('hex',0,8)!=='89504e470d0a1a0a')throw Error();
     return data;
-  }finally{downloading--;portraitQueue.shift()?.();}
+  }finally{releasePortraitSlot();}
+}
+function cachePortrait(id,entry){
+  if(portraits.size>=96)portraits.delete(portraits.keys().next().value);
+  portraits.set(id,entry);
 }
 getRoute('/api/portrait/:id',async(req,res)=>{
   const id=req.params.id;
   if(!/^\d{1,10}$/.test(id))return res.sendStatus(400);
   let entry=portraits.get(id);
-  if(!entry||entry.until<Date.now()){
-    if(portraitQueue.length>=80)return res.sendStatus(429);
-    if(portraits.size>=96)portraits.delete(portraits.keys().next().value);
-    entry={until:Date.now()+21600000,task:portrait(id)};
-    portraits.set(id,entry);
+  if(entry&&entry.until<=Date.now()){portraits.delete(id);entry=null;}
+  let image;
+  if(entry){
+    image=entry.image;
+  }else{
+    let task=portraitPending.get(id);
+    if(!task){
+      if(portraitQueue.length>=80)return res.sendStatus(429);
+      const until=Date.now()+21600000;
+      task=portrait(id).then(image=>{
+        cachePortrait(id,{until,image});
+        return image;
+      },()=>{
+        // Fix the retry deadline at failure time; popular missing images must
+        // not push the deadline indefinitely forward on each cache hit.
+        cachePortrait(id,{until:Date.now()+300000,image:null});
+        return null;
+      }).finally(()=>portraitPending.delete(id));
+      portraitPending.set(id,task);
+    }
+    image=await task;
   }
-  try{const image=await entry.task;res.type('png').set('Cache-Control','public,max-age=21600').send(image);}
-  catch{entry.until=Date.now()+300000;res.sendStatus(404);}
+  if(!image)return res.sendStatus(404);
+  res.type('png').set('Cache-Control','public,max-age=21600').send(image);
 });
 
 app.get('/trade-rules.js',(_req,res)=>res.sendFile(path.join(__dirname,'engines/trade.js')));

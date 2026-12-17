@@ -138,7 +138,7 @@ function createMatchday(ctx){
    (list(st.splits).map(s=>{
     const values=s.values||Object.fromEntries((Array.isArray(st.labels)?st.labels:[]).map((k,i)=>[k,s.stats?.[i]]));
     const keys=[...new Set(['PTS','REB','AST','MIN',...Object.keys(values)])];
-    return '<h3>'+esc(s.displayName==='Career'?bi('קריירה','Career'):s.displayName==='Regular Season'?bi('עונה סדירה','Regular season'):s.displayName)+'</h3>'+metrics(keys.map(k=>[statLabel(k),values[k]||values[k]===0?values[k]:'—']));
+    return '<h3>'+esc(s.displayName==='Career'?bi('קריירה','Career'):s.displayName==='Regular Season'?bi('עונה סדירה','Regular season'):s.displayName)+'</h3>'+'<div class="profileKeyStats">'+metrics(keys.slice(0,4).map(k=>[statLabel(k),values[k]??'—']))+'</div>'+(keys.length>4?'<details class="profileMoreStats"><summary>'+bi('כל המדדים','All statistics')+'</summary>'+metrics(keys.slice(4).map(k=>[statLabel(k),values[k]??'—']))+'</details>':'');
    }).join('')||empty());
  }
  function log(body,data,limit,fallback){
@@ -221,10 +221,16 @@ function createMatchday(ctx){
   }).join('')||empty());
  }
  function week(day,min,max){
-  return '<div class="courtWeek">'+Array.from({length:7},(_,i)=>{
-   const dt=new Date(Date.parse(day)+(i-3)*86400000),iso=dt.toISOString().slice(0,10);
-   return '<button '+(iso<min||iso>max?'disabled':'')+' data-court-day="'+iso+'" aria-pressed="'+(iso===day)+'"><small>'+dt.toLocaleDateString(ctx.lang==='he'?'he-IL':'en',{timeZone:'UTC',weekday:'short'})+'</small><b>'+dt.getUTCDate()+'/'+(dt.getUTCMonth()+1)+'</b></button>';
+  const locale=ctx.lang==='he'?'he-IL':'en';
+  const date=new Date(day+'T00:00:00Z');
+  const move=offset=>new Date(+date+offset*86400000).toISOString().slice(0,10);
+  const jump=(offset,label)=>{const target=move(offset),clamped=target<min?min:target>max?max:target;return '<button class="btn" data-court-day="'+clamped+'" '+(clamped===day?'disabled':'')+'>'+label+'</button>';};
+  const full=dt=>dt.toLocaleDateString(locale,{timeZone:'UTC',weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  return '<div class="courtWeekNav">'+jump(-7,bi('שבוע קודם','Previous week'))+'<strong>'+esc(full(date))+'</strong>'+jump(7,bi('שבוע הבא','Next week'))+'</div><div class="courtWeek">'+Array.from({length:7},(_,i)=>{
+   const dt=new Date(+date+(i-3)*86400000),iso=dt.toISOString().slice(0,10);
+   return '<button '+(iso<min||iso>max?'disabled':'')+' data-court-day="'+iso+'" aria-label="'+esc(full(dt))+'" aria-pressed="'+(iso===day)+'"><small>'+esc(dt.toLocaleDateString(locale,{timeZone:'UTC',weekday:'short'}))+'</small><bdi>'+dt.getUTCDate()+'/'+(dt.getUTCMonth()+1)+'</bdi></button>';
   }).join('')+'</div>';
  }
+
  return {board,resetGame,shotView,momentum,attach,plays,team,profile,log,picker,compare,leaders,week};
 }

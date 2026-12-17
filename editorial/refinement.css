@@ -1,0 +1,30 @@
+/* Usability refinements. Scoped to the directory, player overview and calendar. */
+#center-dialog .clubGrid{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px;margin-block:16px}
+#center-dialog .clubGrid button{min-height:82px;padding:12px;gap:12px;align-items:center;text-align:start}
+#center-dialog .clubGrid .team-logo,#center-dialog .clubGrid .clubCode{width:48px;height:48px;flex:0 0 48px;object-fit:contain;background:none}
+#center-dialog .clubGrid .clubCode{display:grid;place-items:center;font-weight:800}
+.clubDirectoryName{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+.clubDirectoryName small{font-size:.75rem;color:var(--muted)}
+#center-dialog .profileRow{padding:16px;background:var(--raised);border:1px solid var(--line);border-radius:16px;gap:14px}
+#center-dialog .profileRow .face{width:88px;height:72px;object-fit:contain}
+#center-dialog .profileRow strong{font-size:clamp(19px,3vw,28px);line-height:1.25}
+#center-dialog .profileKeyStats .courtNumbers{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#center-dialog .profileKeyStats .courtNumbers div{background:var(--surface);padding:12px 4px}
+#center-dialog .profileKeyStats .courtNumbers dd{font-size:clamp(19px,3vw,28px)}
+.profileMoreStats{padding:12px;border:1px solid var(--line);border-radius:12px;margin-block:8px 20px}
+.profileMoreStats summary{cursor:pointer;font-weight:650}
+.courtWeekNav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0 0}
+.courtWeekNav strong{text-align:center;line-height:1.4}
+.courtWeekNav button{min-height:44px;flex:none}
+.courtWeekNav+.courtWeek{margin-top:8px}
+.courtWeek button bdi{font-weight:750}
+@media(max-width:580px){
+ #center-dialog .clubGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #center-dialog .clubGrid button{padding:10px 8px;gap:8px;min-height:74px}
+ #center-dialog .clubGrid .team-logo,#center-dialog .clubGrid .clubCode{width:36px;height:36px;flex-basis:36px}
+ .clubDirectoryName strong{font-size:.9rem}
+ .courtWeekNav{flex-wrap:wrap}
+ .courtWeekNav strong{order:-1;width:100%}
+ .courtWeekNav button{flex:1}
+}
+@media(max-width:350px){#center-dialog .clubGrid{grid-template-columns:1fr}}
