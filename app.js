@@ -7,6 +7,7 @@ const path = require('path');
 const sources = require('./sources');
 const {boundedBody}=require('./engines/data');
 const newsroom=require('./engines/news'),queue52=newsroom.translationQueue();
+const {rateLimit}=require('./engines/rate-limit');
 const PORT = process.env.PORT || 3000;
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries';
 const POLL_MS = 30 * 1000;
@@ -303,6 +304,7 @@ async function poll(){
 
 /* ---------- web ---------- */
 const app = express();
+if(process.env.RENDER==='true')app.set('trust proxy',1);
 // Express 4 does not forward rejected promises to error middleware.
 function getRoute(path,handler){
   app.get(path,(req,res,next)=>Promise.resolve(handler(req,res,next)).catch(next));
@@ -318,6 +320,19 @@ if(demo){
   res.status(503).json({error:'Outside snapshot coverage'});
  });
 }
+const subscriptionLimit=rateLimit({limit:10,windowMs:60000});
+const databaseHealthLimit=rateLimit({limit:30,windowMs:60000});
+const tradeSuggestionLimit=rateLimit({limit:3,windowMs:3600000});
+const preBodyLimits=new Map([
+ ['POST /api/subscribe',subscriptionLimit],
+ ['POST /api/unsubscribe',subscriptionLimit],
+ ['GET /api/database-health',databaseHealthLimit],
+ ['POST /api/arena/suggest',tradeSuggestionLimit]
+]);
+app.use((req,res,next)=>{
+ const middleware=preBodyLimits.get(req.method+' '+req.path);
+ return middleware?middleware(req,res,next):next();
+});
 app.use(express.json({ limit: '32kb' }));
 
 // Cache only public feed representations, never subscription or database responses.

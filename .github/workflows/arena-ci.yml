@@ -1,7 +1,7 @@
 name: Arena offline checks
 on:
   pull_request:
-    branches: [main, dev/arena-integration]
+    branches: [main, dev/arena-integration, dev/arena-delivery]
 permissions:
   contents: read
 concurrency:
