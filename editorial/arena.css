@@ -659,3 +659,40 @@
   #front .features {grid-template-columns:1fr}
   .clubGrid,#panel .tiles {grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+
+
+@media (min-width:901px){
+  .homeScoreHeader {
+    display:flex;align-items:center;justify-content:space-between;
+    padding:0 0 10px;border-bottom:4px solid #f7f4ee
+  }
+  .homeScoreHeader strong {font-size:13px;letter-spacing:.12em}
+  .homeScoreHeader button {
+    border:0;background:transparent;color:#a5a5aa;font:inherit;font-size:12px;font-weight:800;cursor:pointer
+  }
+  .homeScoreHeader button:hover {color:#ff6b5f}
+  #front .sectionBar {display:flex;align-items:end;justify-content:space-between;gap:18px}
+  #front .sectionBar > small {padding-bottom:14px;color:#77787d;font-size:11px;letter-spacing:.04em}
+  #front .newsRail {display:grid}
+  #front .newsRailItem {
+    display:grid;grid-template-columns:132px 1fr;gap:16px;
+    padding:14px 0;border-bottom:1px solid #292a2e;color:inherit;text-decoration:none
+  }
+  #front .newsRailItem:hover b {text-decoration:underline;text-decoration-color:#ff4b3e;text-underline-offset:3px}
+  #front .newsRailItem img {width:132px;height:86px;object-fit:cover;border-radius:0}
+  #front .newsRailItem > div {display:grid;grid-template-columns:28px 1fr;align-content:start;column-gap:8px}
+  #front .newsRailItem em {
+    grid-row:1 / span 2;color:#55565b;font-size:20px;font-style:normal;font-weight:900
+  }
+  #front .newsRailItem b {font-size:17px;line-height:1.2;letter-spacing:-.02em}
+  #front .newsRailItem small {grid-column:2;color:#7e7f84;margin-top:7px}
+  #front .newsRailLead {
+    grid-template-columns:minmax(220px,.85fr) 1fr;padding-top:5px
+  }
+  #front .newsRailLead img {width:100%;height:150px}
+  #front .newsRailLead b {font-size:21px}
+  #front .asideLabel {
+    padding:0 0 9px!important;border:0!important;border-bottom:4px solid #f7f4ee!important;
+    color:#f7f4ee;font-size:12px;font-weight:900;letter-spacing:.14em
+  }
+}
