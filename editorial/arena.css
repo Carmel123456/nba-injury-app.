@@ -1,0 +1,224 @@
+/* DESIGN-01 — desktop-first visual refinement.
+   Overrides only at desktop widths; mobile behavior and standings markup remain untouched. */
+@media (min-width: 901px) {
+  :root[data-theme="dark"] {
+    --bg:#070d15;
+    --surface:#0d1623;
+    --raised:#111c2b;
+    --line:#1e2b3b;
+    --ink:#f4f7fb;
+    --muted:#8fa1b5;
+    --blue:#f04455;
+  }
+
+  body {
+    background:
+      radial-gradient(900px 420px at 78% -120px,rgba(42,78,130,.18),transparent 70%),
+      var(--bg);
+    letter-spacing:-.01em;
+  }
+
+  .wrap {
+    max-width:1580px;
+    padding:0 34px 72px;
+  }
+
+  /* Masthead: quieter chrome, stronger brand. */
+  #mast {
+    position:sticky;
+    top:0;
+    z-index:60;
+    margin:0 -34px 18px;
+    padding:0 34px;
+    border:0;
+    border-bottom:1px solid color-mix(in srgb,var(--line) 78%,transparent);
+    border-radius:0;
+    background:color-mix(in srgb,var(--bg) 88%,transparent);
+    backdrop-filter:blur(18px);
+  }
+  #mast .mastInner {
+    min-height:66px;
+    max-width:1512px;
+    margin:auto;
+  }
+  #mast .brand {
+    gap:10px;
+    font-size:19px;
+    letter-spacing:-.025em;
+  }
+  #mast .brand img {width:38px;height:38px;border-radius:10px}
+  #toplinks {gap:2px}
+  #toplinks button {
+    min-height:64px;
+    padding:0 15px;
+    border:0;
+    border-radius:0;
+    background:transparent;
+    color:var(--muted);
+    font-weight:700;
+  }
+  #toplinks button:hover,
+  #toplinks button.active {color:var(--ink);background:transparent}
+  #toplinks button.active {box-shadow:inset 0 -3px 0 var(--blue)}
+  #siteSearch {
+    width:min(290px,20vw);
+    background:var(--raised);
+    border:1px solid var(--line);
+    border-radius:10px;
+  }
+  #siteSearch input {background:transparent}
+  #mast .icon-btn,#mast #find {
+    border:0;
+    background:transparent;
+    box-shadow:none;
+  }
+
+  /* Homepage becomes editorial rather than a stack of widgets. */
+  .home4 {
+    padding:0;
+    gap:26px;
+    background:transparent;
+  }
+  .home4 > * {min-width:0}
+  .home4-heading {
+    padding:0 2px;
+    align-items:end;
+  }
+  .home4-heading h2 {
+    font-size:24px;
+    letter-spacing:-.035em;
+  }
+  .home4-heading button {
+    min-height:auto;
+    padding:4px 0;
+    border:0;
+    background:transparent;
+    box-shadow:none;
+    color:var(--muted);
+  }
+
+  /* Today's games: wide scoreboard rail with visual priority. */
+  .home4-games {
+    grid-template-columns:repeat(5,minmax(190px,1fr));
+    gap:1px;
+    overflow:hidden;
+    border-block:1px solid var(--line);
+    background:var(--line);
+  }
+  .home4-game,
+  body .home4-game {
+    min-height:118px;
+    padding:15px 17px!important;
+    border:0!important;
+    border-radius:0!important;
+    background:var(--surface)!important;
+    box-shadow:none!important;
+  }
+  .home4-game:hover {background:var(--raised)!important}
+  .home4-team img {width:32px;height:32px}
+  .home4-team strong {font-size:14px}
+  .home4-team b {font-size:22px;letter-spacing:-.04em}
+
+  /* Lead story: large editorial hero. Existing imagery/data stay authoritative. */
+  body .home4-hero {
+    position:relative;
+    min-height:300px;
+    padding:42px 46px!important;
+    border:0!important;
+    border-radius:18px!important;
+    overflow:hidden;
+    background:
+      linear-gradient(90deg,rgba(6,15,28,.96) 0%,rgba(9,25,47,.88) 48%,rgba(9,25,47,.42) 100%),
+      #10233e!important;
+    box-shadow:0 20px 50px rgba(0,0,0,.18)!important;
+  }
+  body .home4-hero:before {
+    content:"";
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    background:radial-gradient(circle at 82% 30%,rgba(75,128,197,.24),transparent 35%);
+  }
+  .home4-hero > * {position:relative;z-index:1;max-width:760px}
+  body .home4-hero small {
+    display:inline-flex;
+    padding:5px 10px;
+    border-radius:999px;
+    background:var(--blue);
+    color:#fff;
+    letter-spacing:.04em;
+    font-weight:800;
+  }
+  body .home4-hero h2 {
+    max-width:850px;
+    margin:18px 0 12px;
+    font-size:clamp(34px,3vw,48px)!important;
+    line-height:1.12;
+    letter-spacing:-.045em;
+  }
+  body .home4-hero p {
+    max-width:720px;
+    font-size:16px;
+    line-height:1.75;
+    color:#c3cfdd;
+  }
+
+  /* Utility actions: lighter, no dashboard-tile feeling. */
+  .home4 .arena5-actions {
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:0;
+    border-block:1px solid var(--line);
+  }
+  .home4 .arena5-actions button {
+    min-height:70px;
+    padding:15px 18px;
+    border:0;
+    border-inline-end:1px solid var(--line);
+    border-radius:0!important;
+    background:transparent;
+    box-shadow:none;
+  }
+  .home4 .arena5-actions button:last-child {border-inline-end:0}
+  .home4 .arena5-actions button:hover {background:var(--raised)}
+
+  /* News / injury surfaces: hierarchy through spacing, not boxes. */
+  .home4 .arena5-card {
+    padding:20px 0;
+    border:0;
+    border-top:1px solid var(--line);
+    border-radius:0!important;
+    background:transparent;
+    box-shadow:none;
+  }
+  .home4 .row51 {
+    padding:15px 0;
+    border-bottom:1px solid color-mix(in srgb,var(--line) 72%,transparent);
+  }
+  .home4 .row51:last-child {border-bottom:0}
+  .news53image {
+    border-radius:12px;
+    transition:transform .25s ease;
+  }
+  .news53:hover .news53image {transform:scale(1.015)}
+
+  /* Global cards on desktop: calmer radii and borders. */
+  .panel,.game-card,.player-card,.tile {
+    border-color:color-mix(in srgb,var(--line) 82%,transparent);
+    box-shadow:none;
+  }
+  .panel {border-radius:12px}
+  .player-card,.game-card {border-radius:12px}
+
+  /* Keep standings itself untouched; only avoid generic outer shadows. */
+  .league-hub {box-shadow:none}
+
+  footer {
+    margin-top:54px;
+    padding-top:22px;
+    border-top:1px solid var(--line);
+  }
+}
+
+@media (min-width: 1250px) {
+  .home4-games {grid-template-columns:repeat(5,minmax(0,1fr))}
+}
