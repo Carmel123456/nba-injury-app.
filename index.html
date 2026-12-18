@@ -3305,16 +3305,19 @@ function homeHTML(){
   if(!newsItems().length&&feeds.get(newsKey)?.error&&feeds.get(standingKey)?.error&&feed('engines/brief'))return localFront(feed('engines/brief'));
   const story=feature(),rows=matches(),arrow=lang==='he'?'←':'→';
   const totals=lastUpdated?counts():null;
-  const injurySummary=totals?'<div class="homeInjurySummary"><span>'+bi('בחוץ','Out')+' <b>'+totals.out+'</b></span><span>'+bi('בסימן שאלה','Questionable')+' <b>'+totals.q+'</b></span><small>'+bi('עודכן','Updated')+' <bdi>'+gameTime(lastUpdated)+'</bdi></small></div>':'';
-  return '<div id="front" class="briefHome"><div class="mainColumn">'+dailyEdition(rows)+
-    '<div class="homeScoreHeader"><strong>'+bi('היום ב-NBA','NBA TODAY')+'</strong><button data-tab="games">'+bi('לכל המשחקים','Full schedule')+' '+arrow+'</button></div>'+
-    '<div data-block="today" class="nightBlock">'+ticker(rows)+nightDesk(rows)+'</div>'+
-    (feed(newsKey)?.stale?'<p role="status" class="feedNote homeNewsNote">'+bi('עדכון החדשות נכשל. מוצגות כתבות שמורות.','News refresh failed. Showing saved articles.')+'</p>':'')+
-    '<section class="lead" aria-roledescription="'+bi('קרוסלה','carousel')+'" aria-label="'+bi('הכותרות המרכזיות','Top stories')+'">'+story.html+'</section>'+
-    '<div class="features" data-block="explore">'+latest(story.a,story.pool)+'<section class="desk impact"><div class="sectionBar"><button class="heading" data-tab="injuries">'+bi('דוח הפציעות','Injury report')+'<span aria-hidden="true">'+arrow+'</span></button><small>'+bi('מי בחוץ ומי בספק','Availability watch')+'</small></div>'+injurySummary+availability()+'<button class="impactLink" data-hub="impact">'+bi('השפעת היעדרויות','Injury impact')+' ↗</button></section></div></div>'+
-    '<aside><div class="asideLabel">'+bi('תמונת מצב','THE BOARD')+'</div>'+snapshot()+personal()+'<button class="desk homeManagement" data-hub="gm"><span><strong>'+bi('מרכז הניהול','GM Center')+'</strong><small>'+bi('חוזים, טריידים ודראפט','Contracts, trades and draft')+'</small></span><span aria-hidden="true">'+arrow+'</span></button>'+
-    '<section class="desk shortcuts" data-block="quick"><h2>'+bi('כלים','Tools')+'</h2><div class="arena5-actions">'+order().map(k=>'<button '+(k==='live'?'data-arena5-live':'data-51="'+k+'"')+'>'+esc(homeShortcutLabel(k))+'<span aria-hidden="true">'+arrow+'</span></button>').join('')+'</div></section></aside></div>'+
-    '<div class="pageTools"><button id="installArena">'+bi('הוספה למסך הבית','Install app')+'</button><button data-extra60="prefs">'+bi('התאמה אישית','Customize')+'</button><a href="/editorial/credits.html" target="_blank" rel="noopener">'+bi('צילומי ארכיון ורישיונות','Archive photography and licenses')+'</a><small>ESPN · '+bi('שעון ישראל','Israel time')+'</small></div>';
+  const injurySummary=totals?'<div class="homeInjurySummary"><span>'+bi('OUT','OUT')+' <b>'+totals.out+'</b></span><span>'+bi('Q','Q')+' <b>'+totals.q+'</b></span><small>'+bi('עדכון','UPDATED')+' <bdi>'+gameTime(lastUpdated)+'</bdi></small></div>':'';
+  const live=rows.filter(g=>g.state==='in').length,finished=rows.filter(g=>g.state==='post'||g.completed).length,upcoming=rows.filter(g=>g.state==='pre').length;
+  return '<div id="front" class="briefHome arenaOS">'+
+    '<section class="osIdentity"><div class="osMark"><span>NBA</span><strong>ARENA</strong><i>OS / 27</i></div><div class="osPulse"><b>'+bi('מצב ליגה','LEAGUE STATE')+'</b><span><i class="'+(live?'hot':'')+'"></i>'+live+' '+bi('חי','LIVE')+'</span><span>'+finished+' '+bi('הסתיימו','FINAL')+'</span><span>'+upcoming+' '+bi('בהמשך','NEXT')+'</span></div><button data-tab="games">'+bi('פתח לוח','OPEN BOARD')+' '+arrow+'</button></section>'+
+    '<section class="osScorePlane" data-block="today"><div class="osVertical">'+bi('היום','TODAY')+' / '+gameDay()+'</div><div class="osScores">'+ticker(rows)+nightDesk(rows)+'</div></section>'+
+    '<div class="osField"><div class="osCourt" aria-hidden="true"><span></span><i></i></div><main class="osSignal">'+
+      (feed(newsKey)?.stale?'<p role="status" class="feedNote homeNewsNote">'+bi('עדכון החדשות נכשל. מוצגות כתבות שמורות.','News refresh failed. Showing saved articles.')+'</p>':'')+
+      '<div class="osIndex">01 / '+bi('אות ראשי','PRIMARY SIGNAL')+'</div><section class="lead" aria-roledescription="'+bi('קרוסלה','carousel')+'" aria-label="'+bi('הכותרות המרכזיות','Top stories')+'">'+story.html+'</section>'+
+    '</main><aside class="osTelemetry"><div class="osIndex">02 / '+bi('זמינות','AVAILABILITY')+'</div>'+injurySummary+availability()+'<button class="impactLink" data-tab="injuries">'+bi('פתח דוח מלא','FULL REPORT')+' '+arrow+'</button></aside></div>'+
+    '<section class="osStream" data-block="explore"><div class="osStreamHead"><span>03</span><h2>'+bi('הזרם','THE STREAM')+'</h2><button data-51="news">'+bi('כל החדשות','ALL FEEDS')+' '+arrow+'</button></div>'+latest(story.a,story.pool)+'</section>'+
+    '<section class="osCommand" data-block="quick"><div><span>04</span><h2>'+bi('בחר פעולה','COMMAND LINE')+'</h2></div><div class="arena5-actions">'+order().map((k,i)=>'<button '+(k==='live'?'data-arena5-live':'data-51="'+k+'"')+'><em>0'+(i+1)+'</em>'+esc(homeShortcutLabel(k))+'<span>'+arrow+'</span></button>').join('')+'</div><button class="osGM" data-hub="gm"><small>FRONT OFFICE</small><strong>'+bi('מרכז הניהול','GM CENTER')+'</strong><span>'+arrow+'</span></button></section>'+
+    '<section class="osLower"><div>'+snapshot()+'</div><div>'+personal()+'</div></section>'+
+    '<div class="pageTools"><button id="installArena">'+bi('הוספה למסך הבית','Install app')+'</button><button data-extra60="prefs">'+bi('התאמה אישית','Customize')+'</button><a href="/editorial/credits.html" target="_blank" rel="noopener">'+bi('קרדיטים','Credits')+'</a><small>ESPN · '+bi('שעון ישראל','Israel time')+'</small></div></div>';
 }
 async function loadHome(){
   if(homeBusy||document.hidden)return;
