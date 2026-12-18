@@ -3307,12 +3307,12 @@ function homeHTML(){
   return '<div id="front" class="quietHome">'+dailyEdition(rows)+
     '<section class="quietScores" data-block="today">'+ticker(rows)+nightDesk(rows)+'</section>'+
     '<section class="quietHero"><div class="quietHeroTop"><span>NBA ARENA</span><small>2026 / 27</small></div><div class="quietLead">'+story.html+'</div><button class="quietSchedule" data-tab="games">'+bi('כל משחקי היום','TODAY’S GAMES')+' '+arrow+'</button></section>'+
-    '<section class="quietGrid"><main><div class="quietSectionHead"><span>01</span><h2>'+bi('מה קורה עכשיו','NOW')+'</h2><button data-51="news">'+bi('כל החדשות','VIEW ALL')+'</button></div>'+
+    '<section class="quietGrid" data-block="explore"><main><div class="quietSectionHead"><span>01</span><h2>'+bi('מה קורה עכשיו','NOW')+'</h2><button data-51="news">'+bi('כל החדשות','VIEW ALL')+'</button></div>'+
       (feed(newsKey)?.stale?'<p role="status" class="feedNote homeNewsNote">'+bi('עדכון החדשות נכשל. מוצגות כתבות שמורות.','News refresh failed. Showing saved articles.')+'</p>':'')+
       latest(story.a,story.pool)+'</main><aside><div class="quietSectionHead"><span>02</span><h2>'+bi('זמינות','STATUS')+'</h2></div>'+
       (totals?'<div class="quietStatus"><div><b>'+totals.out+'</b><small>OUT</small></div><div><b>'+totals.q+'</b><small>QUESTIONABLE</small></div></div>':'')+
       availability()+'<button class="quietTextLink" data-tab="injuries">'+bi('דוח פציעות מלא','FULL REPORT')+' '+arrow+'</button></aside></section>'+
-    '<section class="quietExplore"><div class="quietSectionHead"><span>03</span><h2>'+bi('לחקור','EXPLORE')+'</h2></div><div class="arena5-actions">'+order().map(k=>'<button '+(k==='live'?'data-arena5-live':'data-51="'+k+'"')+'><strong>'+esc(homeShortcutLabel(k))+'</strong><span>'+arrow+'</span></button>').join('')+'</div></section>'+
+    '<section class="quietExplore" data-block="quick"><div class="quietSectionHead"><span>03</span><h2>'+bi('לחקור','EXPLORE')+'</h2></div><div class="arena5-actions">'+order().map(k=>'<button '+(k==='live'?'data-arena5-live':'data-51="'+k+'"')+'><strong>'+esc(homeShortcutLabel(k))+'</strong><span>'+arrow+'</span></button>').join('')+'</div></section>'+
     '<section class="quietBottom"><div>'+snapshot()+'</div><div>'+personal()+'</div><button class="quietGM" data-hub="gm"><small>FRONT OFFICE</small><strong>'+bi('מרכז הניהול','GM CENTER')+'</strong><span>'+arrow+'</span></button></section>'+
     '<div class="pageTools"><button id="installArena">'+bi('הוספה למסך הבית','Install app')+'</button><button data-extra60="prefs">'+bi('התאמה אישית','Customize')+'</button><a href="/editorial/credits.html" target="_blank" rel="noopener">'+bi('קרדיטים','Credits')+'</a><small>ESPN · '+bi('שעון ישראל','Israel time')+'</small></div></div>';
 }
