@@ -1,0 +1,386 @@
+/* DESIGN-01 — desktop-first visual refinement.
+   Overrides only at desktop widths; mobile behavior and standings markup remain untouched. */
+@media (min-width: 901px) {
+  :root[data-theme="dark"] {
+    --bg:#070d15;
+    --surface:#0d1623;
+    --raised:#111c2b;
+    --line:#1e2b3b;
+    --ink:#f4f7fb;
+    --muted:#8fa1b5;
+    --blue:#f04455;
+  }
+
+  body {
+    background:
+      radial-gradient(900px 420px at 78% -120px,rgba(42,78,130,.18),transparent 70%),
+      var(--bg);
+    letter-spacing:-.01em;
+  }
+
+  .wrap {
+    max-width:1580px;
+    padding:0 34px 72px;
+  }
+
+  /* Masthead: quieter chrome, stronger brand. */
+  #mast {
+    position:sticky;
+    top:0;
+    z-index:60;
+    margin:0 -34px 18px;
+    padding:0 34px;
+    border:0;
+    border-bottom:1px solid color-mix(in srgb,var(--line) 78%,transparent);
+    border-radius:0;
+    background:color-mix(in srgb,var(--bg) 88%,transparent);
+    backdrop-filter:blur(18px);
+  }
+  #mast .mastInner {
+    min-height:66px;
+    max-width:1512px;
+    margin:auto;
+  }
+  #mast .brand {
+    gap:10px;
+    font-size:19px;
+    letter-spacing:-.025em;
+  }
+  #mast .brand img {width:38px;height:38px;border-radius:10px}
+  #toplinks {gap:2px}
+  #toplinks button {
+    min-height:64px;
+    padding:0 15px;
+    border:0;
+    border-radius:0;
+    background:transparent;
+    color:var(--muted);
+    font-weight:700;
+  }
+  #toplinks button:hover,
+  #toplinks button.active {color:var(--ink);background:transparent}
+  #toplinks button.active {box-shadow:inset 0 -3px 0 var(--blue)}
+  #siteSearch {
+    width:min(290px,20vw);
+    background:var(--raised);
+    border:1px solid var(--line);
+    border-radius:10px;
+  }
+  #siteSearch input {background:transparent}
+  #mast .icon-btn,#mast #find {
+    border:0;
+    background:transparent;
+    box-shadow:none;
+  }
+
+  /* Homepage becomes editorial rather than a stack of widgets. */
+  .home4 {
+    padding:0;
+    gap:26px;
+    background:transparent;
+  }
+  .home4 > * {min-width:0}
+  .home4-heading {
+    padding:0 2px;
+    align-items:end;
+  }
+  .home4-heading h2 {
+    font-size:24px;
+    letter-spacing:-.035em;
+  }
+  .home4-heading button {
+    min-height:auto;
+    padding:4px 0;
+    border:0;
+    background:transparent;
+    box-shadow:none;
+    color:var(--muted);
+  }
+
+  /* Today's games: wide scoreboard rail with visual priority. */
+  .home4-games {
+    grid-template-columns:repeat(5,minmax(190px,1fr));
+    gap:1px;
+    overflow:hidden;
+    border-block:1px solid var(--line);
+    background:var(--line);
+  }
+  .home4-game,
+  body .home4-game {
+    min-height:118px;
+    padding:15px 17px!important;
+    border:0!important;
+    border-radius:0!important;
+    background:var(--surface)!important;
+    box-shadow:none!important;
+  }
+  .home4-game:hover {background:var(--raised)!important}
+  .home4-team img {width:32px;height:32px}
+  .home4-team strong {font-size:14px}
+  .home4-team b {font-size:22px;letter-spacing:-.04em}
+
+  /* Lead story: large editorial hero. Existing imagery/data stay authoritative. */
+  body .home4-hero {
+    position:relative;
+    min-height:300px;
+    padding:42px 46px!important;
+    border:0!important;
+    border-radius:18px!important;
+    overflow:hidden;
+    background:
+      linear-gradient(90deg,rgba(6,15,28,.96) 0%,rgba(9,25,47,.88) 48%,rgba(9,25,47,.42) 100%),
+      #10233e!important;
+    box-shadow:0 20px 50px rgba(0,0,0,.18)!important;
+  }
+  body .home4-hero:before {
+    content:"";
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    background:radial-gradient(circle at 82% 30%,rgba(75,128,197,.24),transparent 35%);
+  }
+  .home4-hero > * {position:relative;z-index:1;max-width:760px}
+  body .home4-hero small {
+    display:inline-flex;
+    padding:5px 10px;
+    border-radius:999px;
+    background:var(--blue);
+    color:#fff;
+    letter-spacing:.04em;
+    font-weight:800;
+  }
+  body .home4-hero h2 {
+    max-width:850px;
+    margin:18px 0 12px;
+    font-size:clamp(34px,3vw,48px)!important;
+    line-height:1.12;
+    letter-spacing:-.045em;
+  }
+  body .home4-hero p {
+    max-width:720px;
+    font-size:16px;
+    line-height:1.75;
+    color:#c3cfdd;
+  }
+
+  /* Utility actions: lighter, no dashboard-tile feeling. */
+  .home4 .arena5-actions {
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:0;
+    border-block:1px solid var(--line);
+  }
+  .home4 .arena5-actions button {
+    min-height:70px;
+    padding:15px 18px;
+    border:0;
+    border-inline-end:1px solid var(--line);
+    border-radius:0!important;
+    background:transparent;
+    box-shadow:none;
+  }
+  .home4 .arena5-actions button:last-child {border-inline-end:0}
+  .home4 .arena5-actions button:hover {background:var(--raised)}
+
+  /* News / injury surfaces: hierarchy through spacing, not boxes. */
+  .home4 .arena5-card {
+    padding:20px 0;
+    border:0;
+    border-top:1px solid var(--line);
+    border-radius:0!important;
+    background:transparent;
+    box-shadow:none;
+  }
+  .home4 .row51 {
+    padding:15px 0;
+    border-bottom:1px solid color-mix(in srgb,var(--line) 72%,transparent);
+  }
+  .home4 .row51:last-child {border-bottom:0}
+  .news53image {
+    border-radius:12px;
+    transition:transform .25s ease;
+  }
+  .news53:hover .news53image {transform:scale(1.015)}
+
+  /* Global cards on desktop: calmer radii and borders. */
+  .panel,.game-card,.player-card,.tile {
+    border-color:color-mix(in srgb,var(--line) 82%,transparent);
+    box-shadow:none;
+  }
+  .panel {border-radius:12px}
+  .player-card,.game-card {border-radius:12px}
+
+  /* Keep standings itself untouched; only avoid generic outer shadows. */
+  .league-hub {box-shadow:none}
+
+  footer {
+    margin-top:54px;
+    padding-top:22px;
+    border-top:1px solid var(--line);
+  }
+}
+
+@media (min-width: 1250px) {
+  .home4-games {grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+
+
+/* DESIGN-01 pass 2 — site-wide desktop surfaces. */
+@media (min-width: 901px) {
+  /* Games: calendar controls read as one sports toolbar, not a form stack. */
+  .scheduleHead {
+    display:grid;
+    gap:18px;
+    margin:8px 0 22px;
+    padding:26px 28px;
+    border:1px solid var(--line);
+    border-radius:16px;
+    background:linear-gradient(145deg,var(--surface),color-mix(in srgb,var(--raised) 86%,var(--surface)));
+  }
+  .scheduleTitle {display:flex;align-items:end;justify-content:space-between;gap:20px}
+  .scheduleTitle h2 {margin:0;font-size:34px;line-height:1;letter-spacing:-.045em}
+  .scheduleTitle p {margin:8px 0 0;color:var(--muted);font-weight:700}
+  .scheduleModes {display:flex;gap:4px;width:max-content;padding:4px;border-radius:10px;background:var(--bg)}
+  .scheduleModes .btn {min-width:92px;border:0;background:transparent;box-shadow:none}
+  .scheduleModes .btn[aria-pressed="true"] {background:var(--ink);color:var(--bg)}
+  .scheduleDateControls {display:grid;grid-template-columns:repeat(3,minmax(160px,1fr)) auto;gap:10px;align-items:end}
+  .scheduleDateControls label {display:grid;gap:5px;color:var(--muted);font-size:12px;font-weight:800}
+  .scheduleDateControls input,.scheduleDateControls select {
+    width:100%;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg)
+  }
+  .scheduleDayGroup {margin:28px 0 38px}
+  .scheduleDayTitle {margin:0 0 12px;font-size:20px}
+  .scoreGrid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .scoreGrid .game-card {
+    position:relative;margin:0;padding:18px 20px;border:1px solid var(--line);background:var(--surface)
+  }
+  .scoreGrid .game-card[data-state="live"] {border-color:color-mix(in srgb,var(--blue) 65%,var(--line))}
+  .gameMeta {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;color:var(--muted);font-size:12px}
+  .gameDateStatus {font-weight:900;letter-spacing:.02em}
+  .game-live:before {content:"";display:inline-block;width:7px;height:7px;margin-inline-end:7px;border-radius:50%;background:currentColor}
+  .scoreGrid .game-team {min-height:52px;padding:5px 0;border-bottom:1px solid color-mix(in srgb,var(--line) 65%,transparent)}
+  .scoreGrid .game-team:last-of-type {border-bottom:0}
+  .scoreGrid .game-team img {width:36px;height:36px;object-fit:contain}
+  .scoreGrid .game-score {font-size:28px;letter-spacing:-.04em}
+  .gameClub {border:0;background:transparent;font-weight:800;text-align:start}
+  .scoreGrid details {margin-top:14px;border:0;border-top:1px solid var(--line);border-radius:0;padding:12px 0 0}
+  .scoreGrid summary {color:var(--muted);font-size:13px}
+
+  /* Teams: logo-led directory, less dashboard-like. */
+  #panel.panel > h2 {margin:0 0 18px;font-size:30px;letter-spacing:-.04em}
+  #panel .tiles {
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    gap:1px;
+    overflow:hidden;
+    border:1px solid var(--line);
+    border-radius:14px;
+    background:var(--line);
+  }
+  #panel .tile {
+    min-height:126px;padding:18px;border:0;border-radius:0;background:var(--surface);
+    transition:background .16s ease,transform .16s ease
+  }
+  #panel button.tile:hover {background:var(--raised);transform:translateY(-1px)}
+  #panel .tile img {width:44px;height:44px;object-fit:contain;margin-bottom:8px}
+  #panel .tile b {font-size:18px;color:var(--muted)}
+
+  /* Player directory: compact visual roster cards with a clear scan path. */
+  .directoryToolbar {
+    position:sticky;top:78px;z-index:8;
+    display:grid;grid-template-columns:minmax(280px,2fr) minmax(190px,1fr);gap:10px;
+    margin:-2px 0 18px;padding:12px;border:1px solid var(--line);border-radius:12px;
+    background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(14px)
+  }
+  .directoryToolbar label {display:grid;gap:5px;color:var(--muted);font-size:12px;font-weight:800}
+  .directoryToolbar input,.directoryToolbar select {
+    min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg)
+  }
+  .playerDirectoryGrid {
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;
+    overflow:hidden;border:1px solid var(--line);border-radius:14px;background:var(--line)
+  }
+  .directoryPlayer {display:flex;align-items:center;gap:8px;min-height:104px;padding:14px;background:var(--surface)}
+  .directoryPlayer:hover {background:var(--raised)}
+  .directoryPerson {display:flex;align-items:center;gap:12px;flex:1;min-width:0;border:0;background:transparent;text-align:start}
+  .directoryPerson img {width:58px;height:58px;object-fit:contain;border-radius:12px;background:var(--bg)}
+  .directoryPerson span {display:grid;min-width:0}
+  .directoryPerson strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px}
+  .directoryPerson small {color:var(--muted)}
+  .directoryPager {display:flex;justify-content:center;align-items:center;gap:14px;margin:20px 0}
+
+  /* Club directory/profile. */
+  .clubGrid {
+    display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;
+    overflow:hidden;border:1px solid var(--line);border-radius:14px;background:var(--line)
+  }
+  .clubGrid > button {
+    display:flex;align-items:center;gap:14px;min-height:104px;padding:16px;
+    border:0;background:var(--surface);text-align:start
+  }
+  .clubGrid > button:hover {background:var(--raised)}
+  .clubGrid img {width:48px;height:48px;object-fit:contain}
+  .clubDirectoryName {display:grid;gap:2px}
+  .clubDirectoryName strong {font-size:15px}
+  .clubDirectoryName small {color:var(--muted)}
+  .studio {
+    display:flex;align-items:end;justify-content:space-between;gap:20px;
+    margin:22px 0;padding:28px 30px;border-radius:16px;
+    background:linear-gradient(120deg,#101d35,#172d4c);color:#fff
+  }
+  .studio h2 {margin:4px 0;font-size:34px;letter-spacing:-.045em}
+  .studio small {color:#aebed2;font-weight:900;letter-spacing:.08em}
+  .figures {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-block:1px solid var(--line)}
+  .figures > div {display:grid;gap:4px;padding:18px;border-inline-end:1px solid var(--line)}
+  .figures > div:last-child {border-inline-end:0}
+  .figures small {color:var(--muted)}
+  .figures bdi {font-size:24px;font-weight:900;letter-spacing:-.04em}
+
+  /* Center modal: behaves like a desktop workspace instead of a giant floating card. */
+  #center-dialog {
+    width:min(1480px,96vw);max-width:1480px;max-height:92dvh;
+    border:1px solid var(--line);border-radius:16px;background:var(--surface);
+    box-shadow:0 30px 100px rgba(0,0,0,.48)
+  }
+  #center-dialog .center-head {
+    min-height:64px;padding:12px 20px;background:color-mix(in srgb,var(--surface) 94%,transparent);
+    backdrop-filter:blur(16px)
+  }
+  #center-dialog .center-head h2 {font-size:20px}
+  #center-content {padding:24px 28px 34px}
+  #center-dialog .center-tabs {position:sticky;top:64px;z-index:4;border:1px solid var(--line);background:var(--surface)}
+  #center-dialog .center-tabs button {border:0;background:transparent}
+  #center-dialog .center-tabs button[aria-pressed="true"],#center-dialog .center-tabs button.active {background:var(--raised);color:var(--ink)}
+  #center-dialog .center-scroll {border-color:var(--line);box-shadow:none}
+
+  /* Player/injury cards: more like a sports report and less like independent widgets. */
+  .cards {grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .player-card {padding:16px 18px;border-inline-start-width:3px}
+  .portrait {width:64px;height:64px;border-radius:50%}
+  .player-name {font-size:18px}
+  .player-card .stats {gap:1px;overflow:hidden;border-radius:8px;background:var(--line)}
+  .player-card .stat {border-radius:0;background:var(--bg)}
+  .player-card .stat b {font-size:18px}
+  .return-box {border:0;border-radius:8px;background:var(--bg)}
+  .return-box b {font-size:18px}
+
+  /* GM/admin entry points stay useful without dominating public content. */
+  .homeManagement {
+    min-height:64px!important;border:1px dashed var(--line)!important;background:transparent!important;
+    color:var(--muted)!important
+  }
+  .homeManagement strong {color:var(--ink)}
+  .homeManagement:hover {border-style:solid!important;background:var(--raised)!important}
+
+  /* Common archives/filters: one consistent control language. */
+  #center-content > .archive,.archive.pager {
+    display:flex;align-items:center;gap:8px;flex-wrap:wrap
+  }
+  #center-content > .archive select,#center-content > .archive input {
+    min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg)
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1180px) {
+  .scoreGrid {grid-template-columns:1fr}
+  #panel .tiles,.clubGrid {grid-template-columns:repeat(4,minmax(0,1fr))}
+  .playerDirectoryGrid,.cards {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
