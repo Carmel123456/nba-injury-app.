@@ -3314,7 +3314,7 @@ function homeHTML(){
       '<div class="cultureScore"><span>'+live+'</span><small>'+bi('משחקים חיים','LIVE GAMES')+'</small><i></i><span>'+finished+'</span><small>'+bi('הסתיימו היום','FINAL TODAY')+'</small></div>'+
       '<button class="cultureJump" data-tab="games">'+bi('לוח המשחקים','SCORES')+' '+arrow+'</button></section>'+
     '<section class="cultureTicker" data-block="today"><div class="cultureTape">'+ticker(rows)+'</div>'+nightDesk(rows)+'</section>'+
-    '<section class="cultureSplit" data-block="explore"><div class="cultureNews"><header><span>01</span><h2>'+bi('על הפרקט','ON COURT')+'</h2><button data-51="news">'+bi('עוד חדשות','MORE')+' '+arrow+'</button></header>'+latest(story.a,story.pool)+'</div>'+
+    '<section class="cultureSplit" data-block="explore"><div class="cultureNews">'+(feed(newsKey)?.stale?'<p role="status" class="feedNote homeNewsNote">'+bi('עדכון החדשות נכשל. מוצגות כתבות שמורות.','News refresh failed. Showing saved articles.')+'</p>':'')+'<header><span>01</span><h2>'+bi('על הפרקט','ON COURT')+'</h2><button data-51="news">'+bi('עוד חדשות','MORE')+' '+arrow+'</button></header>'+latest(story.a,story.pool)+'</div>'+
       '<aside class="cultureHealth"><div class="cultureHealthHead"><span>02</span><h2>'+bi('חדר טיפולים','TRAINING ROOM')+'</h2></div>'+
       (totals?'<div class="cultureNumbers"><b>'+totals.out+'</b><small>OUT</small><b>'+totals.q+'</b><small>Q</small></div>':'')+
       availability()+'<button class="cultureReport" data-tab="injuries">'+bi('כל דוח הפציעות','FULL INJURY BOARD')+' '+arrow+'</button></aside></section>'+
