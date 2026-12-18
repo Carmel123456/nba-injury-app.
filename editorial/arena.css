@@ -696,3 +696,106 @@
     color:#f7f4ee;font-size:12px;font-weight:900;letter-spacing:.14em
   }
 }
+
+
+@media (min-width:901px){
+  /* A real sports-page title system across every major screen. */
+  #panel.panel {padding-top:28px}
+  #panel.panel > h2 {
+    margin:0;padding:0 0 18px;border-bottom:4px solid #f7f4ee;
+    font-size:46px;line-height:1;letter-spacing:-.05em
+  }
+  #panel.panel > .muted:first-of-type {margin:10px 0 22px}
+
+  /* Matchday date ribbon: fast scanning without select-menu fatigue. */
+  .matchdayWeek {
+    display:grid!important;grid-template-columns:repeat(7,minmax(0,1fr));
+    gap:0;margin:6px 0 0;border-block:1px solid #292a2e
+  }
+  .matchdayWeek button {
+    min-height:58px;border:0;border-inline-end:1px solid #292a2e;border-radius:0;
+    background:transparent;color:#9a9ba0;font-weight:800
+  }
+  .matchdayWeek button:last-child {border-inline-end:0}
+  .matchdayWeek button:hover {background:#111214;color:#fff}
+  .matchdayWeek button[aria-pressed="true"],.matchdayWeek .active {
+    background:#f7f4ee;color:#0b0b0c
+  }
+
+  /* Team sections in injury report resemble a club beat sheet. */
+  #list .team {margin:38px 0 54px}
+  #list .team-title {
+    display:flex;align-items:center;gap:12px;
+    margin:0;padding:0 0 12px;border-bottom:4px solid #f7f4ee;
+    font-size:28px;letter-spacing:-.035em
+  }
+  #list .team-title img {width:38px;height:38px;object-fit:contain}
+  #list .team-count {
+    margin-inline-start:auto;color:#77787d;font-size:14px;font-weight:800
+  }
+
+  /* Search/filter bar becomes a single newsroom utility rail. */
+  #search {
+    position:sticky;top:76px;z-index:7;
+    margin:0 0 22px;padding:10px 0;border-bottom:1px solid #292a2e;
+    background:rgba(11,11,12,.96);backdrop-filter:blur(14px)
+  }
+  #search input,#search select {
+    min-height:40px;border:0;border-bottom:1px solid #3b3c41;border-radius:0;background:transparent
+  }
+
+  /* Stats/readouts: bold numerals, almost no container chrome. */
+  .stats {
+    display:grid;grid-template-columns:repeat(6,minmax(0,1fr));
+    gap:0;border-block:1px solid #292a2e;background:transparent!important
+  }
+  .stat {
+    min-height:68px;padding:12px 8px;border:0!important;border-inline-end:1px solid #292a2e!important;
+    border-radius:0!important;background:transparent!important
+  }
+  .stat:last-child {border-inline-end:0!important}
+  .stat b {font-size:23px;letter-spacing:-.04em}
+  .stat span {color:#77787d;font-size:10px;font-weight:800;letter-spacing:.05em}
+
+  /* News center follows the same editorial language. */
+  .wireHead {
+    display:flex;align-items:end;justify-content:space-between;
+    padding:0 0 14px;border-bottom:4px solid #f7f4ee
+  }
+  .wireHead strong {font-size:32px;letter-spacing:-.04em}
+  .wireFilters {
+    display:grid!important;grid-template-columns:2fr repeat(4,1fr);gap:0!important;
+    margin:0 0 20px;border-bottom:1px solid #34353a
+  }
+  .wireFilters input,.wireFilters select {
+    min-height:46px;padding:0 12px;border:0!important;border-inline-end:1px solid #292a2e!important;
+    border-radius:0!important;background:transparent!important
+  }
+  .wireList {display:grid}
+  .wireItem {
+    display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:24px;
+    padding:22px 0;border-bottom:1px solid #292a2e
+  }
+  .wireItem h3 {margin:6px 0;font-size:23px;line-height:1.15;letter-spacing:-.025em}
+  .wireItem h3 a {color:inherit;text-decoration:none}
+  .wireItem h3 a:hover {text-decoration:underline;text-decoration-color:#ff4b3e;text-underline-offset:4px}
+  .wireItem img {width:220px;height:130px;object-fit:cover}
+  .wireItem footer,.wireItem small {color:#77787d;font-size:11px}
+
+  /* Tables: calmer financial/sports desk styling. */
+  #center-content table {width:100%;border-collapse:collapse;background:transparent}
+  #center-content th {
+    padding:10px 12px;border-bottom:2px solid #f7f4ee;
+    color:#9b9ca1;font-size:11px;text-align:start;letter-spacing:.04em
+  }
+  #center-content td {padding:13px 12px;border-bottom:1px solid #292a2e}
+  #center-content tr:hover td {background:#111214}
+
+  /* Small screens still get sensible desktop-tablet collapse. */
+  @media (max-width:1180px){
+    .wireFilters {grid-template-columns:2fr 1fr 1fr}
+    .wireFilters select:nth-last-child(-n+2) {display:none}
+    .wireItem {grid-template-columns:1fr 170px}
+    .wireItem img {width:170px;height:110px}
+  }
+}
