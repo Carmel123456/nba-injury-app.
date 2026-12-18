@@ -3307,7 +3307,7 @@ function homeHTML(){
   const totals=lastUpdated?counts():null;
   const injurySummary=totals?'<div class="homeInjurySummary"><span>'+bi('OUT','OUT')+' <b>'+totals.out+'</b></span><span>'+bi('Q','Q')+' <b>'+totals.q+'</b></span><small>'+bi('עדכון','UPDATED')+' <bdi>'+gameTime(lastUpdated)+'</bdi></small></div>':'';
   const live=rows.filter(g=>g.state==='in').length,finished=rows.filter(g=>g.state==='post'||g.completed).length,upcoming=rows.filter(g=>g.state==='pre').length;
-  return '<div id="front" class="briefHome arenaOS">'+
+  return '<div id="front" class="briefHome arenaOS">'+dailyEdition(rows)+
     '<section class="osIdentity"><div class="osMark"><span>NBA</span><strong>ARENA</strong><i>OS / 27</i></div><div class="osPulse"><b>'+bi('מצב ליגה','LEAGUE STATE')+'</b><span><i class="'+(live?'hot':'')+'"></i>'+live+' '+bi('חי','LIVE')+'</span><span>'+finished+' '+bi('הסתיימו','FINAL')+'</span><span>'+upcoming+' '+bi('בהמשך','NEXT')+'</span></div><button data-tab="games">'+bi('פתח לוח','OPEN BOARD')+' '+arrow+'</button></section>'+
     '<section class="osScorePlane" data-block="today"><div class="osVertical">'+bi('היום','TODAY')+'</div><div class="osScores">'+ticker(rows)+nightDesk(rows)+'</div></section>'+
     '<div class="osField"><div class="osCourt" aria-hidden="true"><span></span><i></i></div><main class="osSignal">'+
