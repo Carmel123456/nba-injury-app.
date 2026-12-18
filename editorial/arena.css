@@ -951,3 +951,156 @@
     .osStream{grid-template-columns:190px 1fr}.osCommand{grid-template-columns:190px 1fr}.osGM{grid-column:1/-1}
   }
 }
+
+
+/* DESIGN-04 — COURT CULTURE
+   Total visual reset: editorial collage, hardwood paper, electric cobalt, fluorescent lime. */
+@media (min-width:901px){
+  :root[data-theme="dark"],:root[data-theme="light"]{
+    --bg:#f1eddf;--surface:#f1eddf;--raised:#ff4f8b;--line:#111;
+    --ink:#111;--muted:#615e56;--blue:#1b45ff;--soft:#dcd5c5;
+  }
+  html{background:#f1eddf}
+  body{
+    background:
+      linear-gradient(rgba(17,17,17,.035) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(17,17,17,.035) 1px,transparent 1px),
+      #f1eddf;
+    background-size:24px 24px;color:#111
+  }
+  #mast{
+    position:sticky;height:64px;background:#f1eddf!important;color:#111!important;
+    border:0!important;border-bottom:3px solid #111!important;box-shadow:none!important;backdrop-filter:none!important
+  }
+  #mast .wrap{max-width:none!important;padding:0 28px!important;grid-template-columns:auto 1fr auto!important}
+  #mast .brand{color:#111!important;font-weight:1000;letter-spacing:-.06em;transform:skew(-7deg)}
+  #mast .brand img{filter:none!important}
+  #toplinks{justify-content:center!important;gap:2px!important}
+  #toplinks button{
+    padding:9px 13px!important;color:#111!important;border:0!important;border-radius:999px!important;
+    background:transparent!important;font-size:12px!important;font-weight:900!important
+  }
+  #toplinks button:hover,#toplinks button[aria-current="page"]{background:#b9ff36!important;color:#111!important;box-shadow:none!important}
+  #siteQuery{border:2px solid #111!important;border-radius:999px!important;color:#111!important;background:#fff8!important;padding:8px 14px!important}
+  .cultureHome{max-width:none!important;margin:0!important;padding:0 28px 64px!important;color:#111}
+  .cultureHome .daily{margin:0!important;min-height:26px!important;padding:4px 10px!important;background:#111!important;color:#f1eddf!important;border:0!important;font:800 10px monospace!important}
+
+  .cultureCover{
+    position:relative;min-height:680px;overflow:hidden;border-bottom:3px solid #111;
+    display:grid;grid-template-columns:1.45fr .55fr;grid-template-rows:auto 1fr auto;padding:28px 0 32px
+  }
+  .cultureWord{
+    position:absolute;z-index:0;left:-20px;right:-20px;top:38px;white-space:nowrap;overflow:hidden;
+    font:1000 clamp(170px,22vw,410px)/.7 Arial,sans-serif;letter-spacing:-.105em;color:#1b45ff;
+    transform:scaleX(1.03);transform-origin:left top;user-select:none
+  }
+  [dir="rtl"] .cultureWord{direction:ltr;text-align:left}
+  .cultureEdition{position:relative;z-index:2;grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;padding:0 8px;font:900 11px monospace}
+  .cultureEdition span{padding:5px 9px;background:#b9ff36;border:2px solid #111;box-shadow:4px 4px 0 #111}
+  .cultureStory{position:relative;z-index:2;align-self:end;max-width:880px;margin:170px 0 0 7vw}
+  [dir="rtl"] .cultureStory{margin:170px 7vw 0 0}
+  .cultureEyebrow{display:inline-block;background:#ff4f8b;border:2px solid #111;padding:6px 10px;font:1000 11px monospace;transform:rotate(-2deg)}
+  .cultureLead .lead{
+    display:block!important;min-height:0!important;margin:10px 0 0!important;padding:0!important;background:transparent!important;border:0!important;color:#111!important
+  }
+  .cultureLead .storyText{position:relative;z-index:2;padding:0!important;max-width:820px!important}
+  .cultureLead .kicker{display:none!important}
+  .cultureLead h2{
+    margin:8px 0 16px!important;max-width:850px!important;font-size:clamp(52px,6.5vw,108px)!important;
+    line-height:.86!important;letter-spacing:-.075em!important;color:#111!important;text-wrap:balance
+  }
+  .cultureLead p{max-width:580px!important;color:#111!important;font-size:15px!important;font-weight:700}
+  .cultureLead .read{
+    border:2px solid #111!important;border-radius:0!important;background:#b9ff36!important;color:#111!important;
+    box-shadow:5px 5px 0 #111!important;font-weight:1000!important;transform:rotate(-1deg)
+  }
+  .cultureLead .photo{
+    position:absolute!important;z-index:-1;right:-47vw;bottom:-80px;width:48vw;height:560px!important;
+    transform:rotate(5deg)!important;border:3px solid #111!important;box-shadow:14px 14px 0 #ff4f8b!important;overflow:hidden
+  }
+  [dir="rtl"] .cultureLead .photo{right:auto;left:-47vw;transform:rotate(-5deg)!important;box-shadow:-14px 14px 0 #ff4f8b!important}
+  .cultureLead .photo:before{display:none!important}
+  .cultureLead .photo img{width:100%;height:100%;object-fit:cover;filter:saturate(.35) contrast(1.18)!important;mix-blend-mode:normal!important}
+  .cultureLead .dots{background:#111!important}
+  .cultureScore{
+    position:relative;z-index:3;align-self:end;justify-self:end;width:210px;padding:18px;background:#111;color:#f1eddf;
+    display:grid;grid-template-columns:1fr 1fr;align-items:end;transform:rotate(2deg);box-shadow:8px 8px 0 #b9ff36
+  }
+  [dir="rtl"] .cultureScore{justify-self:start;transform:rotate(-2deg)}
+  .cultureScore span{font:1000 58px/.8 Arial}.cultureScore small{font:800 9px/1.1 monospace}.cultureScore i{grid-column:1/-1;border-top:1px solid #777;margin:12px 0}
+  .cultureJump{
+    position:relative;z-index:3;grid-column:1/-1;justify-self:start;margin-top:22px;border:0;background:transparent;
+    color:#111;border-bottom:4px solid #111;font-size:16px;font-weight:1000;cursor:pointer
+  }
+
+  .cultureTicker{display:grid;grid-template-columns:minmax(0,1fr) 320px;border-bottom:3px solid #111;background:#fff7}
+  .cultureTape{min-width:0;border-inline-end:3px solid #111;padding:0 14px}
+  .cultureTicker .ticker{margin:0!important;border:0!important;background:transparent!important}
+  .cultureTicker .nightDesk{margin:0!important;border:0!important;background:#b9ff36!important;color:#111!important}
+
+  .cultureSplit{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(300px,.55fr);border-bottom:3px solid #111}
+  .cultureNews{padding:38px 38px 44px 0;border-inline-end:3px solid #111}
+  [dir="rtl"] .cultureNews{padding:38px 0 44px 38px}
+  .cultureNews>header,.cultureHealthHead{display:flex;align-items:flex-end;gap:14px;margin-bottom:25px}
+  .cultureNews>header>span,.cultureHealthHead>span,.cultureMenuTitle>span{font:1000 70px/.75 Arial;color:#1b45ff;letter-spacing:-.08em}
+  .cultureNews>header h2,.cultureHealthHead h2,.cultureMenuTitle h2{margin:0;font-size:34px;letter-spacing:-.06em}
+  .cultureNews>header button{margin-inline-start:auto;border:0;background:transparent;border-bottom:3px solid #111;font-weight:1000}
+  .cultureNews .latest{background:transparent!important;color:#111!important;border:0!important;padding:0!important}
+  .cultureNews .sectionBar{display:none!important}
+  .cultureNews .newsRail{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:0!important;border-top:3px solid #111}
+  .cultureNews .newsRailItem{min-height:180px!important;padding:20px!important;color:#111!important;border:0!important;border-bottom:2px solid #111!important;border-inline-end:2px solid #111!important}
+  .cultureNews .newsRailItem:nth-child(3n){background:#ff4f8b}
+  .cultureNews .newsRailItem em{color:#1b45ff!important;font-size:32px!important}
+  .cultureNews .newsRailItem small{color:#615e56!important}
+  .cultureNews .newsRailItem img{filter:saturate(.4) contrast(1.1)!important;mix-blend-mode:multiply}
+  .cultureHealth{padding:38px 26px;background:#b9ff36}
+  .cultureNumbers{display:grid;grid-template-columns:1fr auto 1fr auto;align-items:end;border-block:3px solid #111;padding:18px 0;margin-bottom:12px}
+  .cultureNumbers b{font:1000 64px/.8 Arial}.cultureNumbers small{font:900 10px monospace;writing-mode:vertical-rl}
+  .cultureHealth .availability{min-height:82px!important;padding:14px 0!important;border-bottom:2px solid #111!important;color:#111!important}
+  .cultureHealth .availability b{background:#111!important;color:#b9ff36!important;padding:4px 7px!important}
+  .cultureReport{margin-top:20px;padding:10px 0;border:0;border-bottom:4px solid #111;background:transparent;font-weight:1000}
+
+  .cultureMenu{display:grid;grid-template-columns:230px minmax(0,1fr) 310px;border-bottom:3px solid #111}
+  .cultureMenuTitle{padding:34px 22px;border-inline-end:3px solid #111}
+  .cultureMenu .arena5-actions{display:grid;grid-template-columns:repeat(3,1fr)}
+  .cultureMenu .arena5-actions button{
+    min-height:150px;padding:20px;border:0;border-inline-end:2px solid #111;border-bottom:2px solid #111;border-radius:0!important;
+    background:transparent!important;color:#111!important;text-align:start;cursor:pointer
+  }
+  .cultureMenu .arena5-actions button:hover{background:#1b45ff!important;color:#f1eddf!important}
+  .cultureMenu .arena5-actions span{display:block;font:900 10px monospace;margin-bottom:42px}
+  .cultureMenu .arena5-actions strong{font-size:17px}.cultureMenu .arena5-actions i{float:inline-end;font-size:24px;font-style:normal}
+  .cultureFrontOffice{padding:28px;border:0;background:#1b45ff;color:#f1eddf;text-align:start;cursor:pointer}
+  .cultureFrontOffice>span{font:1000 70px/.8 Arial;color:#b9ff36}.cultureFrontOffice small{display:block;margin-top:22px;font:900 10px monospace}
+  .cultureFrontOffice strong{display:block;margin-top:8px;font-size:38px;line-height:.88;letter-spacing:-.06em}.cultureFrontOffice i{font-size:32px;font-style:normal}
+
+  .cultureBottom{display:grid;grid-template-columns:1fr 1fr}
+  .cultureBottom>div{padding:28px;border-bottom:3px solid #111}.cultureBottom>div:first-child{border-inline-end:3px solid #111}
+  .cultureBottom .desk{background:transparent!important;color:#111!important;border:0!important;border-radius:0!important}
+  .cultureBottom .rankline,.cultureBottom button{color:#111!important}
+  .cultureHome .pageTools{color:#615e56!important;border-color:#111!important}.cultureHome .pageTools button,.cultureHome .pageTools a{color:#111!important}
+
+  /* Carry the identity into every major screen instead of stopping at home. */
+  #panel.panel{background:#f1eddf!important;color:#111!important}
+  #panel.panel>h2,.scheduleTitle h2,.studio h2{color:#111!important;font-size:clamp(48px,6vw,92px)!important;letter-spacing:-.075em!important;border-bottom:0!important}
+  .scheduleHead,.playerTools,.studio{background:transparent!important;color:#111!important;border:0!important;border-bottom:3px solid #111!important}
+  .scheduleHead:before,.playerTools:before,.studio:before{content:"NBA ARENA";display:block;color:#1b45ff;font:1000 12px monospace;letter-spacing:.12em;margin-bottom:8px}
+  .scheduleModes button[aria-pressed="true"],.matchdayWeek button[aria-current="date"]{background:#b9ff36!important;color:#111!important;border-color:#111!important}
+  .game-card{background:transparent!important;color:#111!important;border:0!important;border-bottom:3px solid #111!important;border-radius:0!important}
+  .game-card:hover{background:#fff8!important}
+  .game-card .team-logo{filter:none!important}
+  .rosterGrid,.clubGrid{background:transparent!important}
+  .rosterCard,.clubTile,.injury-card{background:transparent!important;color:#111!important;border-color:#111!important;border-radius:0!important;box-shadow:none!important}
+  .rosterCard:hover,.clubTile:hover{background:#b9ff36!important;transform:none!important}
+  .clubTile:nth-child(5n+2){background:#ff4f8b!important}.clubTile:nth-child(5n+4){background:#b9ff36!important}
+  .injury-card:nth-child(odd){background:#fff8!important}
+  .centerTable th{background:#1b45ff!important;color:#f1eddf!important}.centerTable td{color:#111!important;border-color:#aaa!important}
+  .btn{border-radius:0!important;box-shadow:none!important}
+  .btn:hover{background:#b9ff36!important;color:#111!important}
+
+  @media(max-width:1180px){
+    .cultureCover{grid-template-columns:1fr}.cultureWord{font-size:26vw}.cultureScore{display:none}
+    .cultureSplit{grid-template-columns:1fr}.cultureNews{border-inline-end:0;border-bottom:3px solid #111}
+    .cultureMenu{grid-template-columns:190px 1fr}.cultureFrontOffice{grid-column:1/-1}
+  }
+}
