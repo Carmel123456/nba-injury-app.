@@ -1145,3 +1145,26 @@
   .cultureHome .cultureLead .photo{right:-35vw!important;width:42vw!important;height:470px!important}
   [dir="rtl"] .cultureHome .cultureLead .photo{right:auto!important;left:-35vw!important}
 }
+
+
+/* Root-shell correction: .wrap is the application itself, not an inner content container. */
+@media (min-width:901px){
+  #appShell.wrap{
+    display:block!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;
+    background:#f1eddf!important;color:#111!important;overflow-x:clip!important
+  }
+  #appShell>#mast{width:100%!important;margin:0!important}
+  #appShell>#panel{
+    display:block!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;
+    background:#f1eddf!important;color:#111!important
+  }
+  #appShell>#panel>.cultureHome{width:min(100%,1600px)!important;margin:0 auto!important;padding-inline:32px!important}
+  #appShell>#notice,#appShell>#meta,#appShell>#filters,#appShell>#search,#appShell>#history,#appShell>#list,#appShell>#footer{
+    max-width:1600px;margin-inline:auto
+  }
+  #appShell>#panel>.cultureHome .cultureTicker{display:grid!important;grid-template-columns:minmax(0,1fr) 320px!important}
+  #appShell>#panel>.cultureHome .cultureCover{display:grid!important;grid-template-columns:minmax(0,1.45fr) minmax(240px,.55fr)!important}
+  #appShell>#panel>.cultureHome .cultureSplit{display:grid!important;grid-template-columns:minmax(0,1.65fr) minmax(300px,.55fr)!important}
+  #appShell>#panel>.cultureHome .cultureMenu{display:grid!important;grid-template-columns:230px minmax(0,1fr) 310px!important}
+  #appShell>#panel>.cultureHome .cultureLead h2{max-width:760px!important;min-width:0!important}
+}
