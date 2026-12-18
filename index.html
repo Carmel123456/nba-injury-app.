@@ -3305,7 +3305,7 @@ function homeHTML(){
   if(!newsItems().length&&feeds.get(newsKey)?.error&&feeds.get(standingKey)?.error&&feed('engines/brief'))return localFront(feed('engines/brief'));
   const story=feature(),rows=matches(),arrow=lang==='he'?'←':'→',totals=lastUpdated?counts():null;
   return '<div id="front" class="quietHome">'+dailyEdition(rows)+
-    '<section class="quietScores">'+ticker(rows)+nightDesk(rows)+'</section>'+
+    '<section class="quietScores" data-block="today">'+ticker(rows)+nightDesk(rows)+'</section>'+
     '<section class="quietHero"><div class="quietHeroTop"><span>NBA ARENA</span><small>2026 / 27</small></div><div class="quietLead">'+story.html+'</div><button class="quietSchedule" data-tab="games">'+bi('כל משחקי היום','TODAY’S GAMES')+' '+arrow+'</button></section>'+
     '<section class="quietGrid"><main><div class="quietSectionHead"><span>01</span><h2>'+bi('מה קורה עכשיו','NOW')+'</h2><button data-51="news">'+bi('כל החדשות','VIEW ALL')+'</button></div>'+
       (feed(newsKey)?.stale?'<p role="status" class="feedNote homeNewsNote">'+bi('עדכון החדשות נכשל. מוצגות כתבות שמורות.','News refresh failed. Showing saved articles.')+'</p>':'')+
